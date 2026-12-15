@@ -1,0 +1,39 @@
+{
+  "journeys": [
+    {
+      "duration": 2100, "nb_transfers": 1, "type": "best",
+      "departure_date_time": "20261215T080000", "arrival_date_time": "20261215T083500",
+      "co2_emission": {"value": 151.3, "unit": "gEC"},
+      "durations": {"walking": 420, "total": 2100},
+      "sections": [
+        {"type": "street_network", "mode": "walking", "duration": 300,
+         "from": {"name": "10 Rue de Rivoli (Paris)", "embedded_type": "address", "address": {"coord": {"lon": "2.36", "lat": "48.85"}}},
+         "to": {"name": "Saint-Paul", "embedded_type": "stop_point", "stop_point": {"id": "sp-sp", "name": "Saint-Paul", "coord": {"lon": "2.361", "lat": "48.855"}}},
+         "departure_date_time": "20261215T080000", "arrival_date_time": "20261215T080500",
+         "geojson": {"type": "LineString", "coordinates": [[2.36, 48.85], [2.361, 48.855]]}},
+        {"type": "waiting", "duration": 120, "departure_date_time": "20261215T080500", "arrival_date_time": "20261215T080700"},
+        {"type": "public_transport", "duration": 600,
+         "display_informations": {"direction": "La Défense", "code": "1", "commercial_mode": "Métro", "color": "FFCD00", "text_color": "000000"},
+         "from": {"name": "Saint-Paul", "embedded_type": "stop_point", "stop_point": {"id": "sp-sp", "name": "Saint-Paul", "coord": {"lon": "2.361", "lat": "48.855"}}},
+         "to": {"name": "Châtelet", "embedded_type": "stop_point", "stop_point": {"id": "sp-ch", "name": "Châtelet", "coord": {"lon": "2.347", "lat": "48.858"}}},
+         "departure_date_time": "20261215T080900", "base_departure_date_time": "20261215T080700", "arrival_date_time": "20261215T081700",
+         "stop_date_times": [
+           {"stop_point": {"id": "sp-sp", "name": "Saint-Paul", "coord": {"lon": "2.361", "lat": "48.855"}}},
+           {"stop_point": {"id": "sp-hv", "name": "Hôtel de Ville", "coord": {"lon": "2.352", "lat": "48.857"}}},
+           {"stop_point": {"id": "sp-ch", "name": "Châtelet", "coord": {"lon": "2.347", "lat": "48.858"}}}
+         ],
+         "links": [{"type": "line", "id": "line:IDFM:C01371"}]},
+        {"type": "transfer", "transfer_type": "walking", "duration": 120,
+         "from": {"name": "Châtelet", "embedded_type": "stop_point", "stop_point": {"id": "sp-ch"}},
+         "to": {"name": "Châtelet les Halles", "embedded_type": "stop_point", "stop_point": {"id": "sp-clh"}}},
+        {"type": "public_transport", "duration": 900,
+         "display_informations": {"direction": "Saint-Rémy-lès-Chevreuse", "code": "B", "commercial_mode": "RER", "color": "5291CE"},
+         "from": {"name": "Châtelet les Halles", "embedded_type": "stop_point", "stop_point": {"id": "sp-clh", "name": "Châtelet les Halles", "coord": {"lon": "2.347", "lat": "48.862"}}},
+         "to": {"name": "Cité Universitaire", "embedded_type": "stop_point", "stop_point": {"id": "sp-cu", "name": "Cité Universitaire", "coord": {"lon": "2.338", "lat": "48.821"}}},
+         "departure_date_time": "20261215T082000", "arrival_date_time": "20261215T083500",
+         "stop_date_times": []}
+      ]
+    },
+    {"departure_date_time": "bad"}
+  ]
+}

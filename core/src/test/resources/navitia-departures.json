@@ -1,0 +1,28 @@
+{
+  "departures": [
+    {
+      "display_informations": {"direction": "Massy-Palaiseau (Massy)", "code": "B", "network": "RER", "color": "5291CE", "text_color": "FFFFFF", "commercial_mode": "RER", "physical_mode": "RER", "label": "B", "headsign": "KOCQ", "name": "RER B",
+        "links": [{"type": "disruption", "id": "d-1", "rel": "disruptions", "templated": false}]},
+      "stop_point": {"id": "stop_point:IDFM:22101", "name": "Châtelet les Halles"},
+      "route": {"id": "route:IDFM:B1", "line": {"id": "line:IDFM:C01743", "name": "B"}},
+      "stop_date_time": {"departure_date_time": "20261215T083200", "base_departure_date_time": "20261215T083000", "arrival_date_time": "20261215T083100", "data_freshness": "realtime", "links": []},
+      "links": [{"type": "line", "id": "line:IDFM:C01743"}, {"type": "vehicle_journey", "id": "vehicle_journey:IDFM:TN:SNCF:abc"}]
+    },
+    {
+      "display_informations": {"direction": "Porte de Clichy", "code": "14", "network": "Métro", "color": "62259D", "text_color": "FFFFFF", "commercial_mode": "Métro", "physical_mode": "Métro", "links": []},
+      "stop_point": {"id": "stop_point:IDFM:463158", "name": "Châtelet"},
+      "stop_date_time": {"departure_date_time": "20261215T082600", "base_departure_date_time": "20261215T082600", "data_freshness": "base_schedule", "links": []},
+      "links": [{"type": "line", "id": "line:IDFM:C01384"}, {"type": "vehicle_journey", "id": "vj-14"}]
+    },
+    {"display_informations": {"code": "broken"}, "stop_date_time": {}}
+  ],
+  "disruptions": [
+    {"id": "d-1", "status": "active",
+     "severity": {"name": "perturbée", "effect": "SIGNIFICANT_DELAYS", "color": "#FF9900"},
+     "messages": [
+        {"text": "RER B : trafic perturbé", "channel": {"types": ["title"]}},
+        {"text": "<p>Trafic perturbé entre Gare du Nord et Châtelet&nbsp;en raison d&#39;un incident.</p><br/>Reprise estimée 9h00.", "channel": {"types": ["web", "email"]}}
+     ],
+     "application_periods": [{"begin": "20261215T070000", "end": "20261215T100000"}]}
+  ]
+}
