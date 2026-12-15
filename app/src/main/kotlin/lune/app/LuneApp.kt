@@ -71,6 +71,9 @@ class LuneApp : Application() {
     val pendingPlace = MutableStateFlow<Place?>(null)
     /** The journey opened from the planner's results. */
     val selectedJourney = MutableStateFlow<Journey?>(null)
+    /** The line opened from the live map or a stop. */
+    val lineView = MutableStateFlow<lune.app.transit.LineView?>(null)
+    val liveLines by lazy { lune.app.transit.LiveLines(this) }
     @Volatile private var cancelRequested = false
 
     val tripInfo = MutableStateFlow<TripInfo?>(null)

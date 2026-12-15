@@ -71,6 +71,8 @@ data class Departure(
     val stopPointId: String?,
     val vehicleJourneyId: String?,
     val disruptionIds: List<String> = emptyList(),
+    /** The line's route in this direction, whose shape can be drawn on a map. */
+    val routeId: String? = null,
 ) {
     /** Minutes late (negative when early); 0 without real-time data. */
     val delayMinutes: Int get() = baseTime?.let { Duration.between(it, time).toMinutes().toInt() } ?: 0

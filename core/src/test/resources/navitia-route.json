@@ -1,0 +1,6 @@
+{"routes": [{"id": "route:IDFM:613-A", "name": "Gare d'Aulnay-sous-Bois",
+  "geojson": {"type": "MultiLineString", "coordinates": [
+    [[2.5341, 48.9031], [2.5362, 48.9012], [2.5389, 48.8990]],
+    [[2.5389, 48.8990], [2.5420, 48.8961]],
+    [[2.5420, 48.8961]]
+  ]}}]}

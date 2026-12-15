@@ -93,6 +93,7 @@ object NavitiaParser {
                     .filter { it.str("type") == "disruption" }
                     .mapNotNull { it.str("id") }
                     .distinct(),
+                routeId = o.obj("route")?.str("id") ?: links.firstOrNull { it.str("type") == "route" }?.str("id"),
             )
         }.sortedBy { it.time }
         return DeparturesBoard(deps, disruptions)
@@ -106,6 +107,26 @@ object NavitiaParser {
         network = di.str("network"),
         lineId = lineId,
     )
+
+    // ---- route shapes ----
+
+    /** The drawn shape of a route (one or more polylines), or empty when Navitia has none. */
+    fun routeShape(json: String): List<List<LatLon>> {
+        val geo = root(json)?.arr("routes")?.firstOrNull()?.o()?.obj("geojson") ?: return emptyList()
+        fun line(e: JsonElement): List<LatLon> = (e as? JsonArray).orEmpty().mapNotNull { p ->
+            val xy = p as? JsonArray ?: return@mapNotNull null
+            val lon = (xy.getOrNull(0) as? JsonPrimitive)?.content?.toDoubleOrNull() ?: return@mapNotNull null
+            val lat = (xy.getOrNull(1) as? JsonPrimitive)?.content?.toDoubleOrNull() ?: return@mapNotNull null
+            LatLon(lat, lon)
+        }
+        val coords = geo.arr("coordinates") ?: return emptyList()
+        val lines = when (geo.str("type")) {
+            "LineString" -> listOf(line(coords))
+            "MultiLineString" -> coords.map(::line)
+            else -> emptyList()
+        }
+        return lines.filter { it.size >= 2 }
+    }
 
     // ---- vehicle journeys ----
 

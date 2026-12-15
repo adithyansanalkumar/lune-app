@@ -57,7 +57,8 @@ import androidx.navigation.compose.rememberNavController
 import lune.app.ui.history.HistoryScreen
 import lune.app.ui.home.HomeActions
 import lune.app.ui.home.HomeScreen
-import lune.app.ui.map.LiveMapScreen
+import lune.app.ui.live.LineScreen
+import lune.app.ui.live.LiveHomeScreen
 import lune.app.ui.place.EditPlaceScreen
 import lune.app.ui.plan.JourneyScreen
 import lune.app.ui.plan.PlanScreen
@@ -162,7 +163,23 @@ fun LuneNavHost() {
                 )
             }
             composable("plan") { PlanScreen(onOpenJourney = { nav.navigate("journey") }, onSettings = openSettings) }
-            composable("map") { LiveMapScreen(onOpenStop = openStop, onOpenTrack = { nav.navigate("track") }, onSettings = openSettings) }
+            composable("map") {
+                LiveHomeScreen(
+                    onOpenLine = { nav.navigate("line") },
+                    onOpenStop = openStop,
+                    onPlan = { nav.openTab("plan") },
+                    onOpenTrack = { nav.navigate("track") },
+                    onSettings = openSettings,
+                )
+            }
+            composable("line") {
+                LineScreen(
+                    onBack = { nav.popBackStack() },
+                    onTrack = { nav.navigate("track") },
+                    onWake = { nav.navigate("start/$LIVE_PLACE_ID") },
+                    onOpenStop = openStop,
+                )
+            }
             composable("stops") { StopsScreen(onOpenStop = openStop, onSettings = openSettings) }
             composable("traffic") { TrafficScreen(onSettings = openSettings) }
 
@@ -181,7 +198,7 @@ fun LuneNavHost() {
                     pos = if (lat != null && lon != null) LatLon(lat, lon) else null,
                     city = a?.getString("city"),
                 )
-                StopBoardScreen(stop, onBack = { nav.popBackStack() }, onTrack = { nav.navigate("track") }, onSettings = openSettings)
+                StopBoardScreen(stop, onBack = { nav.popBackStack() }, onOpenLine = { nav.navigate("line") }, onSettings = openSettings)
             }
             composable("track") { TrackScreen(onBack = { nav.popBackStack() }, onWake = { nav.navigate("start/$LIVE_PLACE_ID") }) }
             composable("journey") { JourneyScreen(onBack = { nav.popBackStack() }, onWake = { nav.navigate("start/$LIVE_PLACE_ID") }) }

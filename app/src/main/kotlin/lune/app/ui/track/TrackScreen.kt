@@ -116,8 +116,7 @@ fun TrackScreen(onBack: () -> Unit, onWake: () -> Unit) {
         val cut = passedUntil.coerceIn(0, (stops.size - 1).coerceAtLeast(0))
         val passed = stops.take(cut + 1).mapNotNull { it.pos }
         val ahead = stops.drop(cut).mapNotNull { it.pos }
-        m.lines("route", listOf(MapLine(passed, PASSED, 0.55f), MapLine(ahead, lineColor)), width = 5f, glow = true)
-        m.flow("route-flow", ahead, width = 2f)
+        m.lines("route", listOf(MapLine(passed, PASSED, 0.55f), MapLine(ahead, lineColor)), width = 5f, casing = true)
         m.dots("stops", stops.mapIndexedNotNull { i, st ->
             st.pos?.let { p ->
                 if (i <= passedUntil) MapDot(p, i.toString(), st.name, color = PASSED, stroke = 0xFFB9B2D6.toInt(), alpha = 0.7f)
@@ -147,8 +146,7 @@ fun TrackScreen(onBack: () -> Unit, onWake: () -> Unit) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().weight(0.46f)) {
                 LuneMap(Modifier.fillMaxSize(), zoom = 13.0) { m ->
-                    m.lines("route", emptyList(), width = 5f, glow = true)
-                    m.flow("route-flow", emptyList(), width = 2f)
+                    m.lines("route", emptyList(), width = 5f, casing = true)
                     m.dots("stops", emptyList(), radius = 5f, stroke = 2f, labelMinZoom = 11.5f)
                     // Panning the map yourself stops the camera following the vehicle.
                     m.onUserMove = { follow = false }

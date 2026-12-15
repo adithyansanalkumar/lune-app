@@ -66,13 +66,12 @@ data class MapDot(
 )
 
 private const val FONT = "Noto Sans Regular"
-private const val NIGHT = 0xFF150F33.toInt()
+private const val NIGHT = 0xFF1D1E21.toInt()
 
 private fun LatLon.ll() = LatLng(lat, lon)
 private fun LatLng.lune() = LatLon(latitude, longitude)
 private fun LatLon.point() = Point.fromLngLat(lon, lat)
 private fun hex(color: Int) = String.format("#%06X", 0xFFFFFF and color)
-private fun withAlpha(color: Int, alpha: Int) = (color and 0xFFFFFF) or (alpha shl 24)
 
 private object NightStyle {
     @Volatile private var json: String? = null
@@ -81,7 +80,7 @@ private object NightStyle {
 
 /**
  * The live map shown on every screen that has one: a vector map (OpenFreeMap tiles, no key needed)
- * in Lune's night colours. [onReady] runs once, when the style has loaded, with the [MapScene]
+ * in calm, solid dark colours. [onReady] runs once, when the style has loaded, with the [MapScene]
  * that screens draw on. The map follows the screen's lifecycle, so nothing runs while it is hidden.
  */
 @Composable
@@ -101,7 +100,7 @@ fun LuneMap(
             .camera(CameraPosition.Builder().target(center.ll()).zoom(zoom).build())
             .logoEnabled(false)
             .attributionEnabled(true)
-            .attributionTintColor(0xFFA996E8.toInt())
+            .attributionTintColor(0xFF8D8F95.toInt())
             .attributionGravity(attributionGravity)
             .compassEnabled(true)
             .compassGravity(Gravity.TOP or Gravity.END)
@@ -172,11 +171,10 @@ class MapScene internal constructor(
     private val density = context.resources.displayMetrics.density
     private val sources = HashMap<String, GeoJsonSource>()
     private val clickable = ArrayList<Pair<String, (String) -> Unit>>()
-    private val vehicles = HashMap<String, Vehicle>()
-    private val flows = HashMap<String, ValueAnimator>()
+    private val fleets = HashMap<String, Fleet>()
     private var running = true
 
-    /** Called with the place tapped when no tappable dot was hit. */
+    /** Called with the place tapped when nothing tappable was hit. */
     var onTap: ((LatLon) -> Unit)? = null
 
     /** Called when the person pans or zooms the map themselves (for example to stop following). */
@@ -185,7 +183,7 @@ class MapScene internal constructor(
     init {
         map.addOnMapClickListener { latLng ->
             val p = map.projection.toScreenLocation(latLng)
-            val r = 14 * density
+            val r = 16 * density
             val box = RectF(p.x - r, p.y - r, p.x + r, p.y + r)
             // Later layers are drawn on top, so check them first.
             for ((layer, onClick) in clickable.asReversed()) {
@@ -203,27 +201,24 @@ class MapScene internal constructor(
         }
     }
 
-    private fun source(id: String, lineMetrics: Boolean = false, create: (String) -> Unit = {}): GeoJsonSource =
+    private fun source(id: String, create: (String) -> Unit = {}): GeoJsonSource =
         sources.getOrPut(id) {
-            val options = if (lineMetrics) GeoJsonOptions().withLineMetrics(true) else GeoJsonOptions()
-            GeoJsonSource("$id-src", FeatureCollection.fromFeatures(emptyList()), options).also {
+            GeoJsonSource("$id-src", FeatureCollection.fromFeatures(emptyList()), GeoJsonOptions()).also {
                 style.addSource(it)
                 create("$id-src")
             }
         }
 
-    /** Lines with round ends. [glow] adds a soft blurred halo in the same colour underneath. */
-    fun lines(id: String, lines: List<MapLine>, width: Float, glow: Boolean = false, dashed: Boolean = false) {
+    /** Solid lines with round ends. [casing] adds a darker outline so a line stands out from the streets. */
+    fun lines(id: String, lines: List<MapLine>, width: Float, casing: Boolean = false, dashed: Boolean = false) {
         val src = source(id) { s ->
             val alpha = Expression.get("alpha")
-            val color = Expression.toColor(Expression.get("color"))
-            if (glow) {
+            if (casing) {
                 style.addLayer(
-                    LineLayer("$id-glow", s).withProperties(
-                        PropertyFactory.lineColor(color),
-                        PropertyFactory.lineWidth(width * 3.6f),
-                        PropertyFactory.lineBlur(width * 2.4f),
-                        PropertyFactory.lineOpacity(Expression.product(Expression.literal(0.6f), alpha)),
+                    LineLayer("$id-casing", s).withProperties(
+                        PropertyFactory.lineColor(Expression.toColor(Expression.get("casing"))),
+                        PropertyFactory.lineWidth(width + 3f),
+                        PropertyFactory.lineOpacity(alpha),
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
                     ),
@@ -231,7 +226,7 @@ class MapScene internal constructor(
             }
             style.addLayer(
                 LineLayer(id, s).withProperties(
-                    PropertyFactory.lineColor(color),
+                    PropertyFactory.lineColor(Expression.toColor(Expression.get("color"))),
                     PropertyFactory.lineWidth(width),
                     PropertyFactory.lineOpacity(alpha),
                     PropertyFactory.lineCap(if (dashed) Property.LINE_CAP_BUTT else Property.LINE_CAP_ROUND),
@@ -244,42 +239,11 @@ class MapScene internal constructor(
                 lines.filter { it.points.size >= 2 }.map { l ->
                     Feature.fromGeometry(LineString.fromLngLats(l.points.map { it.point() })).apply {
                         addStringProperty("color", hex(l.color))
+                        addStringProperty("casing", hex(darker(l.color)))
                         addNumberProperty("alpha", l.alpha)
                     }
                 },
             ),
-        )
-    }
-
-    /** White dashes that run along [points] in the direction of travel. */
-    fun flow(id: String, points: List<LatLon>, width: Float) {
-        val src = source(id) { s ->
-            style.addLayer(
-                LineLayer(id, s).withProperties(
-                    PropertyFactory.lineColor(android.graphics.Color.WHITE),
-                    PropertyFactory.lineWidth(width),
-                    PropertyFactory.lineOpacity(0.75f),
-                    PropertyFactory.lineDasharray(DASHES[0]),
-                ),
-            )
-            flows[id] = ValueAnimator.ofInt(0, DASHES.size).apply {
-                duration = 1100
-                repeatCount = ValueAnimator.INFINITE
-                interpolator = LinearInterpolator()
-                var last = -1
-                addUpdateListener {
-                    val step = (it.animatedValue as Int).coerceAtMost(DASHES.lastIndex)
-                    if (step != last) {
-                        last = step
-                        style.getLayer(id)?.setProperties(PropertyFactory.lineDasharray(DASHES[step]))
-                    }
-                }
-                if (running) start()
-            }
-        }
-        src.setGeoJson(
-            if (points.size < 2) FeatureCollection.fromFeatures(emptyList())
-            else FeatureCollection.fromFeature(Feature.fromGeometry(LineString.fromLngLats(points.map { it.point() }))),
         )
     }
 
@@ -311,7 +275,7 @@ class MapScene internal constructor(
                         PropertyFactory.textField(Expression.get("label")),
                         PropertyFactory.textFont(arrayOf(FONT)),
                         PropertyFactory.textSize(11.5f),
-                        PropertyFactory.textColor(0xFFECE6FF.toInt()),
+                        PropertyFactory.textColor(0xFFE4E5E8.toInt()),
                         PropertyFactory.textHaloColor(NIGHT),
                         PropertyFactory.textHaloWidth(1.6f),
                         PropertyFactory.textOpacity(alpha),
@@ -339,20 +303,25 @@ class MapScene internal constructor(
     }
 
     /**
-     * Shows a vehicle badge (such as "B" or "91") at [pos]. A new position glides from the last one over
-     * about one refresh, leaving a fading trail. With [follow] the camera glides along with it.
-     * A null [pos] hides the vehicle.
+     * Shows vehicle badges (such as "B" or "613"). Each one is matched to the previous call by its key,
+     * and a new position glides from the old one over about one refresh, so vehicles move instead of
+     * jumping. A vehicle missing from [marks] disappears. With [follow] set to a key, the camera glides along
+     * with that vehicle. [onClick] makes the badges tappable.
      */
+    fun vehicles(id: String, marks: List<VehicleMark>, follow: String? = null, onClick: ((String) -> Unit)? = null) {
+        val fleet = fleets.getOrPut(id) { Fleet(id, onClick) }
+        fleet.show(marks, follow)
+    }
+
+    /** One vehicle; a null [pos] hides it. */
     fun vehicle(id: String, pos: LatLon?, label: String, bg: Int, fg: Int, follow: Boolean = false) {
-        val v = vehicles.getOrPut(id) { Vehicle(id) }
-        v.follow = follow
-        v.moveTo(pos, label.ifBlank { "•" }, bg, fg)
+        vehicles(id, listOfNotNull(pos?.let { VehicleMark(id, it, label, bg, fg) }), if (follow) id else null)
     }
 
     fun follow(id: String, follow: Boolean) {
-        val v = vehicles[id] ?: return
-        v.follow = follow
-        if (follow) v.shown?.let { map.animateCamera(CameraUpdateFactory.newLatLng(it), 700) }
+        val fleet = fleets[id] ?: return
+        fleet.followKey = if (follow) fleet.only() else null
+        if (follow) fleet.followed()?.shown?.let { map.animateCamera(CameraUpdateFactory.newLatLng(it), 700) }
     }
 
     fun center(): LatLon = map.cameraPosition.target?.lune() ?: PARIS_CENTER
@@ -363,8 +332,8 @@ class MapScene internal constructor(
         map.animateCamera(CameraUpdateFactory.newCameraPosition(camera.build()), durationMs)
     }
 
-    /** Frames [points]; waits for the map to be laid out if it is not yet. */
-    fun fit(points: List<LatLon>, paddingDp: Int = 56, durationMs: Int = 900) {
+    /** Frames [points] with [paddingDp] around them (more at the bottom with [bottomDp]); waits for layout if needed. */
+    fun fit(points: List<LatLon>, paddingDp: Int = 56, durationMs: Int = 900, bottomDp: Int = paddingDp, maxZoom: Double = 16.0) {
         if (points.isEmpty()) return
         if (points.size == 1 || points.all { distanceMeters(it, points[0]) < 50.0 }) {
             flyTo(points[0], 15.5, durationMs)
@@ -372,25 +341,30 @@ class MapScene internal constructor(
         }
         val bounds = LatLngBounds.Builder().includes(points.map { it.ll() }).build()
         val pad = (paddingDp * density).toInt()
-        view.doOnLayout { map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, pad, pad, pad, pad), durationMs) }
+        val bottom = (bottomDp * density).toInt()
+        view.doOnLayout {
+            val camera = map.getCameraForLatLngBounds(bounds, intArrayOf(pad, pad, pad, bottom)) ?: return@doOnLayout
+            val capped = CameraPosition.Builder(camera).zoom(minOf(camera.zoom, maxZoom)).build()
+            map.animateCamera(CameraUpdateFactory.newCameraPosition(capped), durationMs)
+        }
     }
 
-    /** Turns on the pulsing "you are here" dot. The caller checks the location permission first. */
+    /** Turns on the "you are here" dot. The caller checks the location permission first. */
     @SuppressLint("MissingPermission")
     fun showMyLocation(center: Boolean) {
         val lc = map.locationComponent
         if (!lc.isLocationComponentActivated) {
             val options = LocationComponentOptions.builder(context)
-                .foregroundTintColor(0xFF7FB6F0.toInt())
+                .foregroundTintColor(0xFF4A90E2.toInt())
                 .backgroundTintColor(android.graphics.Color.WHITE)
-                .bearingTintColor(0xFF7FB6F0.toInt())
-                .accuracyColor(0xFF7FB6F0.toInt())
-                .accuracyAlpha(0.12f)
+                .bearingTintColor(0xFF4A90E2.toInt())
+                .accuracyColor(0xFF4A90E2.toInt())
+                .accuracyAlpha(0.10f)
                 .pulseEnabled(true)
                 .pulseFadeEnabled(true)
-                .pulseColor(0xFF7FB6F0.toInt())
-                .pulseMaxRadius(38f)
-                .pulseSingleDuration(2200f)
+                .pulseColor(0xFF4A90E2.toInt())
+                .pulseMaxRadius(30f)
+                .pulseSingleDuration(2400f)
                 .build()
             lc.activateLocationComponent(
                 LocationComponentActivationOptions.builder(context, style)
@@ -408,72 +382,70 @@ class MapScene internal constructor(
 
     internal fun pause() {
         running = false
-        flows.values.forEach { it.pause() }
-        vehicles.values.forEach { it.pause() }
+        fleets.values.forEach { it.settle() }
     }
 
     internal fun resume() {
         running = true
-        flows.values.forEach { if (it.isPaused) it.resume() else if (!it.isStarted) it.start() }
     }
 
     internal fun dispose() {
         running = false
-        flows.values.forEach { it.cancel() }
-        vehicles.values.forEach { it.stop() }
+        fleets.values.forEach { it.stop() }
     }
 
-    private inner class Vehicle(val id: String) {
-        var follow = false
+    /** A set of vehicle badges, each in its own layer slot, reused as vehicles come and go. */
+    private inner class Fleet(val id: String, val onClick: ((String) -> Unit)?) {
+        private val byKey = LinkedHashMap<String, Vehicle>()
+        private val spare = ArrayList<Vehicle>()
+        private var slots = 0
+        var followKey: String? = null
+
+        fun only(): String? = byKey.keys.singleOrNull()
+        fun followed(): Vehicle? = followKey?.let { byKey[it] }
+
+        fun show(marks: List<VehicleMark>, follow: String?) {
+            followKey = follow
+            val keep = marks.map { it.key }.toSet()
+            byKey.keys.filter { it !in keep }.forEach { k -> byKey.remove(k)?.let { it.hide(); spare.add(it) } }
+            for (m in marks) {
+                val v = byKey.getOrPut(m.key) { spare.removeLastOrNull() ?: Vehicle("$id-${slots++}", this) }
+                v.moveTo(m)
+            }
+        }
+
+        fun settle() = byKey.values.forEach { it.settle() }
+        fun stop() = (byKey.values + spare).forEach { it.stop() }
+    }
+
+    private inner class Vehicle(val id: String, val fleet: Fleet) {
         var shown: LatLng? = null
-        private var color = 0
+        private var key = ""
         private var icon = ""
         private var animator: ValueAnimator? = null
-        private val trail = ArrayDeque<Pair<LatLng, Long>>()
-        private val trailSrc = source("$id-trail", lineMetrics = true) { s ->
-            style.addLayer(
-                LineLayer("$id-trail", s).withProperties(
-                    PropertyFactory.lineWidth(7f),
-                    PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-                    PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-                ),
-            )
-        }
-        private val pointSrc = source(id) { s ->
-            style.addLayer(
-                CircleLayer("$id-halo", s).withProperties(
-                    PropertyFactory.circleRadius(24f),
-                    PropertyFactory.circleBlur(1f),
-                    PropertyFactory.circleOpacity(0.55f),
-                ),
-            )
+        private val src = source(id) { s ->
             style.addLayer(
                 SymbolLayer(id, s).withProperties(
                     PropertyFactory.iconAllowOverlap(true),
                     PropertyFactory.iconIgnorePlacement(true),
                 ),
             )
+            fleet.onClick?.let { clickable.add(id to it) }
         }
 
-        fun moveTo(pos: LatLon?, label: String, bg: Int, fg: Int) {
-            restyle(label, bg, fg)
+        fun moveTo(m: VehicleMark) {
+            key = m.key
+            restyle(m)
             animator?.cancel()
-            if (pos == null) {
-                shown = null
-                trail.clear()
-                pointSrc.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
-                trailSrc.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
-                return
-            }
             val from = shown
-            val to = pos.ll()
+            val to = m.pos.ll()
             // First sighting, or a jump too big to be travel (new trip, refreshed estimate): place it directly.
             if (from == null || from.distanceTo(to) > 5_000 || !running) {
-                trail.clear()
                 place(to)
-                if (follow) map.animateCamera(CameraUpdateFactory.newLatLng(to), 800)
+                if (fleet.followKey == key) map.animateCamera(CameraUpdateFactory.newLatLng(to), 800)
                 return
             }
+            if (from.distanceTo(to) < 0.5) return
             // Glide over roughly one refresh period so the badge keeps moving instead of jumping.
             animator = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 2_900
@@ -486,8 +458,14 @@ class MapScene internal constructor(
             }
         }
 
+        fun hide() {
+            animator?.cancel()
+            shown = null
+            src.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+        }
+
         /** Jumps to where the vehicle is heading, so it is in the right place when the map comes back. */
-        fun pause() {
+        fun settle() {
             animator?.end()
         }
 
@@ -497,73 +475,59 @@ class MapScene internal constructor(
 
         private fun place(p: LatLng) {
             shown = p
-            pointSrc.setGeoJson(Point.fromLngLat(p.longitude, p.latitude))
-            val now = System.currentTimeMillis()
-            if (trail.isEmpty() || now - trail.last().second > 120) trail.addLast(p to now)
-            while (trail.isNotEmpty() && (now - trail.first().second > 25_000 || trail.size > 200)) trail.removeFirst()
-            val pts = trail.map { it.first } + p
-            trailSrc.setGeoJson(
-                if (pts.size < 2) FeatureCollection.fromFeatures(emptyList())
-                else FeatureCollection.fromFeature(Feature.fromGeometry(LineString.fromLngLats(pts.map { Point.fromLngLat(it.longitude, it.latitude) }))),
-            )
-            if (follow) map.moveCamera(CameraUpdateFactory.newLatLng(p))
+            src.setGeoJson(Feature.fromGeometry(Point.fromLngLat(p.longitude, p.latitude)).apply { addStringProperty("key", key) })
+            if (fleet.followKey == key) map.moveCamera(CameraUpdateFactory.newLatLng(p))
         }
 
-        private fun restyle(label: String, bg: Int, fg: Int) {
-            val name = "vehicle|$label|$bg|$fg"
+        private fun restyle(m: VehicleMark) {
+            val label = m.label.ifBlank { "•" }
+            val name = "vehicle|$label|${m.bg}|${m.fg}"
             if (name != icon) {
                 icon = name
-                if (style.getImage(name) == null) style.addImage(name, badge(label, bg, fg))
+                if (style.getImage(name) == null) style.addImage(name, badge(label, m.bg, m.fg))
                 style.getLayer(id)?.setProperties(PropertyFactory.iconImage(name))
             }
-            if (bg != color) {
-                color = bg
-                style.getLayer("$id-halo")?.setProperties(PropertyFactory.circleColor(bg))
-                style.getLayer("$id-trail")?.setProperties(
-                    PropertyFactory.lineGradient(
-                        Expression.interpolate(
-                            Expression.linear(), Expression.lineProgress(),
-                            Expression.stop(0f, Expression.color(withAlpha(bg, 0))),
-                            Expression.stop(1f, Expression.color(withAlpha(bg, 230))),
-                        ),
-                    ),
-                )
-            }
+            style.getLayer(id)?.setProperties(PropertyFactory.iconOpacity(m.alpha))
         }
     }
 
     /** Rounded vehicle badge with a white ring, drawn in code so no image assets are needed. */
     private fun badge(text: String, bg: Int, fg: Int): Bitmap {
         val d = density
-        val h = 30 * d
+        val h = 26 * d
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 14 * d
+            textSize = 13 * d
             typeface = Typeface.DEFAULT_BOLD
             textAlign = Paint.Align.CENTER
         }
-        val w = maxOf(h + 4 * d, p.measureText(text) + 20 * d)
-        val ring = 3 * d
-        val bmp = Bitmap.createBitmap((w + ring * 2).toInt(), (h + ring * 2).toInt(), Bitmap.Config.ARGB_8888)
+        val w = maxOf(h + 6 * d, p.measureText(text) + 16 * d)
+        val ring = 2.5f * d
+        val shadow = 2 * d
+        val bmp = Bitmap.createBitmap((w + ring * 2).toInt(), (h + ring * 2 + shadow).toInt(), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        val outer = h / 2 + ring
+        fill.color = android.graphics.Color.argb(90, 0, 0, 0)
+        c.drawRoundRect(0f, shadow, w + ring * 2, h + ring * 2 + shadow, outer, outer, fill)
         fill.color = android.graphics.Color.WHITE
-        c.drawRoundRect(0f, 0f, bmp.width.toFloat(), bmp.height.toFloat(), bmp.height / 2f, bmp.height / 2f, fill)
+        c.drawRoundRect(0f, 0f, w + ring * 2, h + ring * 2, outer, outer, fill)
         fill.color = bg
         c.drawRoundRect(ring, ring, ring + w, ring + h, h / 2, h / 2, fill)
         p.color = fg
         c.drawText(text, ring + w / 2, ring + h / 2 - (p.descent() + p.ascent()) / 2, p)
         return bmp
     }
+}
 
-    private companion object {
-        // Dash patterns that, stepped through in order, make the dashes appear to travel along the line.
-        val DASHES: List<Array<Float>> = listOf(
-            arrayOf(0f, 4f, 3f), arrayOf(0.5f, 4f, 2.5f), arrayOf(1f, 4f, 2f), arrayOf(1.5f, 4f, 1.5f),
-            arrayOf(2f, 4f, 1f), arrayOf(2.5f, 4f, 0.5f), arrayOf(3f, 4f, 0f), arrayOf(0f, 0.5f, 3f, 3.5f),
-            arrayOf(0f, 1f, 3f, 3f), arrayOf(0f, 1.5f, 3f, 2.5f), arrayOf(0f, 2f, 3f, 2f), arrayOf(0f, 2.5f, 3f, 1.5f),
-            arrayOf(0f, 3f, 3f, 1f), arrayOf(0f, 3.5f, 3f, 0.5f),
-        )
-    }
+/** A vehicle on the map: [key] identifies it between updates (and comes back when it is tapped). */
+data class VehicleMark(val key: String, val pos: LatLon, val label: String, val bg: Int, val fg: Int, val alpha: Float = 1f)
+
+/** A darker shade of [color], for outlines. */
+fun darker(color: Int, factor: Float = 0.55f): Int {
+    val r = ((color shr 16 and 0xFF) * factor).toInt()
+    val g = ((color shr 8 and 0xFF) * factor).toInt()
+    val b = ((color and 0xFF) * factor).toInt()
+    return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
 }
 
 /** Official RER colours, for drawing the bundled network. */
