@@ -47,18 +47,15 @@ import lune.app.ui.components.Tone
 import lune.app.ui.components.durationText
 import lune.app.ui.components.hhmm
 import lune.app.ui.components.parseHex
-import lune.app.ui.map.MapIcons
-import lune.app.ui.map.OsmMap
-import lune.app.ui.map.fit
-import lune.app.ui.map.geo
+import lune.app.ui.map.LuneMap
+import lune.app.ui.map.MapDot
+import lune.app.ui.map.MapLine
 import lune.app.ui.map.hexColor
-import lune.app.ui.map.polyline
 import lune.app.ui.theme.LuneType
 import lune.app.ui.theme.Night
 import lune.core.network.RerNetwork
 import lune.core.transit.Journey
 import lune.core.transit.Section
-import org.osmdroid.views.overlay.Marker
 
 fun journeyShareText(j: Journey): String {
     val rides = j.transitSections.joinToString(", then ") { "${it.line.label} from ${it.from.name} to ${it.to.name}" }
@@ -82,29 +79,18 @@ fun JourneyScreen(onBack: () -> Unit, onWake: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Night.Background)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().weight(0.42f)) {
-                OsmMap(Modifier.fillMaxSize(), onReady = { layers ->
-                    val map = layers.map
-                    val d = map.context.resources.displayMetrics.density
-                    val lines = j.sections.filter { it.path.size >= 2 }.map { s ->
-                        when (s) {
-                            is Section.Transit -> polyline(map, s.path, hexColor(s.line.color), 6f * d)
-                            else -> polyline(map, s.path, android.graphics.Color.parseColor("#C9B8FF"), 3.5f * d, dashed = true)
-                        }
-                    }
-                    layers.set("route", lines)
-                    val stops = j.transitSections.flatMap { listOf(it.from, it.to) }.mapNotNull { st ->
-                        st.pos?.let { p ->
-                            Marker(map).apply {
-                                position = p.geo()
-                                icon = MapIcons.dot(map.context, android.graphics.Color.parseColor("#0F0B22"), 13f)
-                                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                                title = st.name
-                            }
-                        }
-                    }
-                    layers.set("stops", stops)
-                    map.fit(j.sections.flatMap { it.path }.ifEmpty { j.transitSections.flatMap { listOfNotNull(it.from.pos, it.to.pos) } })
-                })
+                LuneMap(Modifier.fillMaxSize()) { m ->
+                    val drawn = j.sections.filter { it.path.size >= 2 }
+                    m.lines("walk", drawn.filter { it !is Section.Transit }.map { MapLine(it.path, 0xFFC9B8FF.toInt()) }, width = 3f, dashed = true)
+                    m.lines("ride", drawn.filterIsInstance<Section.Transit>().map { MapLine(it.path, hexColor(it.line.color)) }, width = 5.5f, glow = true)
+                    m.dots(
+                        "stops",
+                        j.transitSections.flatMap { listOf(it.from, it.to) }.mapIndexedNotNull { i, st -> st.pos?.let { MapDot(it, i.toString(), st.name) } },
+                        radius = 5.5f,
+                        labelMinZoom = 10f,
+                    )
+                    m.fit(j.sections.flatMap { it.path }.ifEmpty { j.transitSections.flatMap { listOfNotNull(it.from.pos, it.to.pos) } }, durationMs = 1000)
+                }
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     RoundIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack)
                     RoundIcon(Icons.Filled.Share, "Share", {

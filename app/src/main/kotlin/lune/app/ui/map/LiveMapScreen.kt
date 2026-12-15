@@ -1,5 +1,6 @@
 package lune.app.ui.map
 
+import android.view.Gravity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,10 +61,6 @@ import lune.core.transit.ApiResult
 import lune.core.transit.LineStyle
 import lune.core.transit.StopRef
 import lune.core.transit.problem
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.overlay.Marker
-import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
-import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
 
 private sealed interface MapPick {
     data class Rer(val station: Station, val lines: List<String>) : MapPick
@@ -79,55 +74,31 @@ private fun uniqueBranches(network: RerNetwork) =
 @Composable
 fun LiveMapScreen(onOpenStop: (StopRef) -> Unit, onOpenTrack: () -> Unit, onSettings: () -> Unit) {
     val app = LuneApp.instance
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by app.places.settings.collectAsStateWithLifecycle()
     val tracking by app.tracking.state.collectAsStateWithLifecycle()
     var network by remember { mutableStateOf<RerNetwork?>(null) }
     LaunchedEffect(Unit) { network = app.network.network() }
 
-    var layers by remember { mutableStateOf<MapLayers?>(null) }
+    var scene by remember { mutableStateOf<MapScene?>(null) }
     var shownLines by remember { mutableStateOf(setOf("A", "B", "C", "D", "E")) }
     var pick by remember { mutableStateOf<MapPick?>(null) }
     var nearby by remember { mutableStateOf<List<StopRef>>(emptyList()) }
     var loadingStops by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var myLocation by remember { mutableStateOf<MyLocationNewOverlay?>(null) }
     var resolving by remember { mutableStateOf(false) }
 
-    fun enableMyLocation(center: Boolean) {
-        val l = layers ?: return
-        val overlay = myLocation ?: MyLocationNewOverlay(GpsMyLocationProvider(context), l.map).also {
-            myLocation = it
-            l.set("me", listOf(it))
-        }
-        overlay.enableMyLocation()
-        if (center) {
-            overlay.runOnFirstFix {
-                l.map.post {
-                    overlay.myLocation?.let { p ->
-                        l.map.controller.animateTo(p)
-                        l.map.controller.setZoom(15.5)
-                    }
-                }
-            }
-            overlay.myLocation?.let { l.map.controller.animateTo(it) }
-        }
-    }
-    val askLocation = rememberLocationRequest { ok -> if (ok) enableMyLocation(center = true) else message = "Allow location to see where you are." }
-
-    DisposableEffect(Unit) { onDispose { myLocation?.disableMyLocation() } }
-    LaunchedEffect(layers) { if (layers != null && app.location.permitted()) enableMyLocation(center = false) }
+    val askLocation = rememberLocationRequest { ok -> if (ok) scene?.showMyLocation(center = true) else message = "Allow location to see where you are." }
+    LaunchedEffect(scene) { if (scene != null && app.location.permitted()) scene?.showMyLocation(center = false) }
 
     RepeatWhileVisible(30_000, tracking?.request?.vehicleJourneyId) { if (tracking != null) app.tracking.refresh() }
     RepeatWhileVisible(3_000) { app.tracking.tick() }
 
     fun searchArea() {
-        val l = layers ?: return
-        val c = l.map.mapCenter
+        val c = scene?.center() ?: return
         scope.launch {
             loadingStops = true
-            when (val r = app.navitia.nearbyStops(settings.primApiKey, lune.core.geo.LatLon(c.latitude, c.longitude), 800)) {
+            when (val r = app.navitia.nearbyStops(settings.primApiKey, c, 800)) {
                 is ApiResult.Ok -> {
                     nearby = r.value
                     message = if (r.value.isEmpty()) "No stops around here." else null
@@ -139,21 +110,58 @@ fun LiveMapScreen(onOpenStop: (StopRef) -> Unit, onOpenTrack: () -> Unit, onSett
     }
 
     Box(Modifier.fillMaxSize().background(Night.Background)) {
-        OsmMap(
+        LuneMap(
             Modifier.fillMaxSize(),
             zoom = 11.5,
-            onReady = {
-                it.prepare("rer-lines", "rer-stations", "nearby", "tracked-route", "me", "tracked")
-                layers = it
-            },
-            update = { l -> drawTracked(l, tracking) },
-        )
-        LaunchedEffect(layers, network, shownLines) {
-            val l = layers ?: return@LaunchedEffect
-            network?.let { drawNetwork(l, it, shownLines) { p -> pick = p } }
+            compassTopDp = 132,
+            attributionGravity = Gravity.END or Gravity.CENTER_VERTICAL,
+        ) { s ->
+            // Created in drawing order, lowest first.
+            s.lines("rer", emptyList(), width = 4.5f, glow = true)
+            s.lines("tracked-route", emptyList(), width = 3f, dashed = true)
+            s.dots("stations", emptyList(), radius = 4.5f, stroke = 2f, labelMinZoom = 12.5f) { id ->
+                val n = network ?: return@dots
+                val st = n.stations[id] ?: return@dots
+                pick = MapPick.Rer(st, n.linesServing(st.id))
+                s.flyTo(st.pos)
+            }
+            s.dots("nearby", emptyList(), radius = 6.5f, stroke = 2.5f, labelMinZoom = 14.5f) { id ->
+                nearby.firstOrNull { it.id == id }?.let { stop ->
+                    pick = MapPick.Stop(stop)
+                    stop.pos?.let { s.flyTo(it) }
+                }
+            }
+            scene = s
         }
-        LaunchedEffect(layers, nearby) {
-            layers?.let { l -> drawNearby(l, nearby) { s -> pick = MapPick.Stop(s) } }
+        LaunchedEffect(scene, network, shownLines) {
+            val s = scene ?: return@LaunchedEffect
+            val n = network ?: return@LaunchedEffect
+            s.lines("rer", uniqueBranches(n).filter { it.line in shownLines }.mapNotNull { b ->
+                val pts = b.stationIds.mapNotNull { n.stations[it]?.pos }
+                if (pts.size < 2) null else MapLine(pts, rerColor(b.line))
+            }, width = 4.5f, glow = true)
+            s.dots("stations", n.stations.values.filter { st -> n.linesServing(st.id).any { it in shownLines } }.map { st ->
+                MapDot(st.pos, st.id, st.name)
+            }, radius = 4.5f)
+        }
+        LaunchedEffect(scene, nearby) {
+            scene?.dots("nearby", nearby.mapNotNull { st ->
+                st.pos?.let { MapDot(it, st.id, st.name, color = 0xFFB8A3F5.toInt(), stroke = 0xFF120D2B.toInt()) }
+            }, radius = 6.5f)
+        }
+        val t = tracking
+        LaunchedEffect(scene, t?.journey, t?.request?.line) {
+            val color = t?.let { hexColor(it.request.line.color) } ?: 0
+            scene?.lines("tracked-route", listOfNotNull(t?.journey?.stopTimes?.mapNotNull { it.pos }?.let { MapLine(it, color, 0.8f) }), width = 3f)
+        }
+        LaunchedEffect(scene, t?.position?.pos, t?.request?.line) {
+            val s = scene ?: return@LaunchedEffect
+            if (t == null) {
+                s.vehicle("vehicle", null, "", 0, 0)
+            } else {
+                val line = t.request.line
+                s.vehicle("vehicle", t.position?.pos, line.code, hexColor(line.color), hexColor(line.textColor, android.graphics.Color.WHITE))
+            }
         }
 
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp)) {
@@ -232,66 +240,6 @@ private suspend fun resolveStation(app: LuneApp, key: String?, station: Station)
         val nameScore = if (f.contains(name) || name.contains(f)) 0.0 else 400.0
         (s.pos?.let { distanceMeters(it, station.pos) } ?: 300.0) + nameScore
     }
-}
-
-private fun drawNetwork(l: MapLayers, network: RerNetwork, shown: Set<String>, onPick: (MapPick) -> Unit) {
-    val map = l.map
-    val d = map.context.resources.displayMetrics.density
-    val lines = uniqueBranches(network).filter { it.line in shown }.mapNotNull { b ->
-        val pts = b.stationIds.mapNotNull { network.stations[it]?.pos }
-        if (pts.size < 2) null else polyline(map, pts, rerColor(b.line), 4f * d)
-    }
-    l.set("rer-lines", lines)
-    val icon = MapIcons.dot(map.context, android.graphics.Color.parseColor("#0F0B22"), 10f, android.graphics.Color.WHITE, 2f)
-    val stations = network.stations.values.filter { st -> network.linesServing(st.id).any { it in shown } }.map { st ->
-        Marker(map).apply {
-            position = GeoPoint(st.pos.lat, st.pos.lon)
-            this.icon = icon
-            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-            title = st.name
-            setOnMarkerClickListener { _, _ ->
-                onPick(MapPick.Rer(st, network.linesServing(st.id)))
-                true
-            }
-        }
-    }
-    l.set("rer-stations", stations)
-}
-
-private fun drawNearby(l: MapLayers, stops: List<StopRef>, onPick: (StopRef) -> Unit) {
-    val map = l.map
-    val icon = MapIcons.dot(map.context, android.graphics.Color.parseColor("#B8A3F5"), 14f, android.graphics.Color.parseColor("#0F0B22"), 3f)
-    l.set("nearby", stops.mapNotNull { s ->
-        s.pos?.let { p ->
-            Marker(map).apply {
-                position = p.geo()
-                this.icon = icon
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                title = s.name
-                setOnMarkerClickListener { _, _ -> onPick(s); true }
-            }
-        }
-    })
-}
-
-private fun drawTracked(l: MapLayers, s: TrackState?) {
-    val map = l.map
-    if (s == null) {
-        l.clear("tracked-route"); l.clear("tracked")
-        return
-    }
-    val color = hexColor(s.request.line.color)
-    val pts = s.journey?.stopTimes.orEmpty().mapNotNull { it.pos }
-    val d = map.context.resources.displayMetrics.density
-    l.set("tracked-route", if (pts.size >= 2) listOf(polyline(map, pts, color, 5f * d, dashed = true)) else emptyList())
-    l.set("tracked", listOfNotNull(s.position?.pos?.let { p ->
-        Marker(map).apply {
-            position = p.geo()
-            icon = MapIcons.vehicle(map.context, s.request.line.code.ifBlank { "•" }, color, hexColor(s.request.line.textColor, android.graphics.Color.WHITE))
-            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-            title = s.request.line.label
-        }
-    }))
 }
 
 @Composable

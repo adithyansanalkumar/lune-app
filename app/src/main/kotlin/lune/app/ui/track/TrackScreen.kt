@@ -57,19 +57,14 @@ import lune.app.ui.components.RoundIcon
 import lune.app.ui.components.Tone
 import lune.app.ui.components.hhmm
 import lune.app.ui.components.parseHex
-import lune.app.ui.map.MapIcons
-import lune.app.ui.map.MapLayers
-import lune.app.ui.map.OsmMap
-import lune.app.ui.map.fit
-import lune.app.ui.map.geo
+import lune.app.ui.map.LuneMap
+import lune.app.ui.map.MapDot
+import lune.app.ui.map.MapLine
+import lune.app.ui.map.MapScene
 import lune.app.ui.map.hexColor
-import lune.app.ui.map.polyline
 import lune.app.ui.theme.LuneType
 import lune.app.ui.theme.Night
 import lune.core.transit.VehicleState
-import org.osmdroid.views.overlay.Marker
-import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
-import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
 
 fun statusLine(s: TrackState): String {
     val p = s.position ?: return "Locating the vehicle…"
@@ -112,24 +107,54 @@ fun TrackScreen(onBack: () -> Unit, onWake: () -> Unit) {
     val lineColor = hexColor(line.color)
     var fitted by remember { mutableStateOf(false) }
     var follow by remember { mutableStateOf(true) }
-    var myLocation by remember { mutableStateOf<MyLocationNewOverlay?>(null) }
+    var scene by remember { mutableStateOf<MapScene?>(null) }
+    val stops = s.journey?.stopTimes.orEmpty()
+    val passedUntil = s.position?.lastIndex ?: -1
+    // The route is split at the last stop passed (not at the estimate), so it never runs ahead of the gliding badge.
+    LaunchedEffect(scene, s.journey, passedUntil) {
+        val m = scene ?: return@LaunchedEffect
+        val cut = passedUntil.coerceIn(0, (stops.size - 1).coerceAtLeast(0))
+        val passed = stops.take(cut + 1).mapNotNull { it.pos }
+        val ahead = stops.drop(cut).mapNotNull { it.pos }
+        m.lines("route", listOf(MapLine(passed, PASSED, 0.55f), MapLine(ahead, lineColor)), width = 5f, glow = true)
+        m.flow("route-flow", ahead, width = 2f)
+        m.dots("stops", stops.mapIndexedNotNull { i, st ->
+            st.pos?.let { p ->
+                if (i <= passedUntil) MapDot(p, i.toString(), st.name, color = PASSED, stroke = 0xFFB9B2D6.toInt(), alpha = 0.7f)
+                else MapDot(p, i.toString(), st.name, color = 0xFF120D2B.toInt(), stroke = android.graphics.Color.WHITE)
+            }
+        }, radius = 5f)
+    }
+    LaunchedEffect(scene, s.journey != null) {
+        val m = scene ?: return@LaunchedEffect
+        val points = stops.mapNotNull { it.pos }
+        if (fitted || points.isEmpty()) return@LaunchedEffect
+        val focus = s.position?.let { pos ->
+            val from = (pos.lastIndex - 2).coerceAtLeast(0)
+            val to = (pos.nextIndex + 4).coerceAtMost(stops.lastIndex)
+            stops.subList(from, to + 1).mapNotNull { it.pos }
+        }.orEmpty()
+        m.fit(focus.ifEmpty { points }, durationMs = 1200)
+        kotlinx.coroutines.delay(1300)
+        fitted = true
+    }
+    LaunchedEffect(scene, s.position?.pos) {
+        scene?.vehicle("vehicle", s.position?.pos, line.code, lineColor, hexColor(line.textColor, android.graphics.Color.WHITE), follow && fitted)
+    }
+    LaunchedEffect(scene, follow, fitted) { scene?.follow("vehicle", follow && fitted) }
 
     Box(Modifier.fillMaxSize().background(Night.Background)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().weight(0.46f)) {
-                OsmMap(
-                    Modifier.fillMaxSize(),
-                    zoom = 13.0,
-                    onReady = { layers ->
-                        layers.prepare("route", "stops", "me", "vehicle")
-                        if (app.location.permitted()) {
-                            myLocation = MyLocationNewOverlay(GpsMyLocationProvider(context), layers.map).apply { enableMyLocation() }
-                            layers.set("me", listOf(myLocation!!))
-                        }
-                    },
-                    update = { layers -> drawTrack(layers, s, lineColor, follow, fitted) { fitted = true } },
-                )
-                androidx.compose.runtime.DisposableEffect(Unit) { onDispose { myLocation?.disableMyLocation() } }
+                LuneMap(Modifier.fillMaxSize(), zoom = 13.0) { m ->
+                    m.lines("route", emptyList(), width = 5f, glow = true)
+                    m.flow("route-flow", emptyList(), width = 2f)
+                    m.dots("stops", emptyList(), radius = 5f, stroke = 2f, labelMinZoom = 11.5f)
+                    // Panning the map yourself stops the camera following the vehicle.
+                    m.onUserMove = { follow = false }
+                    if (app.location.permitted()) m.showMyLocation(center = false)
+                    scene = m
+                }
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     RoundIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -182,56 +207,7 @@ fun TrackScreen(onBack: () -> Unit, onWake: () -> Unit) {
     }
 }
 
-private fun drawTrack(layers: MapLayers, s: TrackState, lineColor: Int, follow: Boolean, fitted: Boolean, onFitted: () -> Unit) {
-    val map = layers.map
-    val context = map.context
-    val stops = s.journey?.stopTimes.orEmpty()
-    val points = stops.mapNotNull { it.pos }
-    if (points.size >= 2) {
-        val passedUntil = s.position?.lastIndex ?: -1
-        val passed = stops.take(passedUntil + 1).mapNotNull { it.pos } + listOfNotNull(s.position?.pos)
-        val d = context.resources.displayMetrics.density
-        layers.set(
-            "route",
-            listOf(
-                polyline(map, points, android.graphics.Color.argb(110, 201, 184, 255), 9f * d),
-                polyline(map, points, lineColor, 5f * d),
-                polyline(map, passed, android.graphics.Color.argb(170, 120, 110, 150), 5f * d),
-            ),
-        )
-        val stopIcon = MapIcons.dot(context, lineColor, 11f)
-        val passedIcon = MapIcons.dot(context, android.graphics.Color.parseColor("#6E6690"), 9f)
-        layers.set("stops", stops.mapIndexedNotNull { i, st ->
-            st.pos?.let { p ->
-                Marker(map).apply {
-                    position = p.geo()
-                    icon = if (i <= passedUntil) passedIcon else stopIcon
-                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                    title = st.name
-                }
-            }
-        })
-    }
-    s.position?.pos?.let { p ->
-        val fg = hexColor(s.request.line.textColor, android.graphics.Color.WHITE)
-        layers.set("vehicle", listOf(Marker(map).apply {
-            position = p.geo()
-            icon = MapIcons.vehicle(context, s.request.line.code.ifBlank { "•" }, lineColor, fg)
-            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-            title = s.request.line.label + " → " + s.request.direction
-        }))
-        if (follow && fitted) map.controller.animateTo(p.geo())
-    }
-    if (!fitted && points.isNotEmpty()) {
-        val focus = s.position?.let { pos ->
-            val from = (pos.lastIndex - 2).coerceAtLeast(0)
-            val to = (pos.nextIndex + 4).coerceAtMost(stops.lastIndex)
-            stops.subList(from, to + 1).mapNotNull { it.pos }
-        } ?: points
-        map.fit(focus.ifEmpty { points })
-        onFitted()
-    }
-}
+private val PASSED = 0xFF6E6690.toInt()
 
 @Composable
 private fun StopTimeline(s: TrackState, onWake: (Int) -> Unit) {

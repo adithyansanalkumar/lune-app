@@ -11,7 +11,7 @@ Lune is an Android app that lets you sleep on the RER. Pick a saved place (Home,
 
 Lune is also a full day-to-day transit companion for all of Île-de-France (bus, métro, tram, RER, Transilien), using live data from Île-de-France Mobilités with your own free key:
 
-- **Live map:** the RER network, where you are, the stops around any spot on the map, and the bus or train you're following moving along its route.
+- **Live map:** a smooth vector map in Lune's night colours (MapLibre with OpenFreeMap tiles, no key needed), with the RER lines glowing in their own colours, a pulsing "you are here" dot, the stops around any spot on the map, and the bus or train you're following gliding along its route with a fading trail.
 - **Follow a vehicle live:** tap any departure to see where that bus or train is now, its next stops with predicted times and delay, and tap 🔔 next to a stop so Lune wakes you before it. Share your arrival time in one tap.
 - **Stops:** search any stop or see the ones around you, with live departure boards grouped by line and direction, delays and disruption notices. Favourite the ones you use.
 - **Plan a trip:** door-to-door routes from your location, an address, a stop or one of your places; leave now, depart at or arrive by. Open a route to see it on the map and set "Wake me before my stop" for the last ride.

@@ -28,6 +28,8 @@ android {
         val repo = System.getenv("GITHUB_REPOSITORY")?.takeIf { it.isNotBlank() } ?: "adithyansanalkumar/lune-app"
         buildConfigField("String", "LUNE_REPO", "\"$repo\"")
         buildConfigField("boolean", "BACKUP_AVAILABLE", backupAvailable.toString())
+        // The map engine ships native code per CPU type; real phones only need these two.
+        ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
     }
 
     val keystoreB64 = System.getenv("LUNE_KEYSTORE_B64")
@@ -69,6 +71,8 @@ android {
 
     packaging {
         resources.excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1", "META-INF/INDEX.LIST")
+        // Compress the map engine's native code: a much smaller download for sideloaded updates.
+        jniLibs.useLegacyPackaging = true
     }
 }
 
@@ -87,7 +91,7 @@ dependencies {
     implementation(libs.lifecycle.service)
     implementation(libs.core.ktx)
     implementation(libs.play.services.location)
-    implementation(libs.osmdroid)
+    implementation(libs.maplibre)
     implementation(libs.okhttp)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
