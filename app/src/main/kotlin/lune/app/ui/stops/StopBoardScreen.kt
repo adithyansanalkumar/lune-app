@@ -1,6 +1,33 @@
 package lune.app.ui.stops
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.unit.sp
+import lune.app.transit.LineView
+import lune.app.transit.estimate
+import lune.app.ui.components.RoundIcon
+import lune.app.ui.live.Live
+import lune.app.ui.live.LineRow
+import lune.app.ui.live.argb
+import lune.app.ui.live.onTint
+import lune.app.ui.live.tint
+import lune.app.ui.map.LuneMap
+import lune.app.ui.map.MapDot
+import lune.app.ui.map.MapLine
+import lune.app.ui.map.MapScene
+import lune.app.ui.map.PARIS_CENTER
+import lune.app.ui.map.VehicleMark
+import lune.core.geo.distanceMeters
+import lune.core.transit.NearbyLine
+import lune.core.transit.NearbyLines
+import lune.core.transit.VehicleJourney
+import lune.core.transit.VehicleState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -75,8 +102,12 @@ fun groupDepartures(deps: List<Departure>): List<DepartureGroup> =
         .map { (k, v) -> DepartureGroup(k, v.sortedBy { it.time }) }
         .sortedWith(compareBy({ Modes.of(it.first.line.mode).ordinal }, { it.first.line.code.padStart(4, '0') }, { it.first.time }))
 
+/**
+ * A stop, live: a map of the vehicles on their way to it and the ones that have just left, and below it
+ * every line leaving from here. Tapping a line (or a vehicle on the map) opens that line.
+ */
 @Composable
-fun StopBoardScreen(stop: StopRef, onBack: () -> Unit, onTrack: () -> Unit, onSettings: () -> Unit) {
+fun StopBoardScreen(stop: StopRef, onBack: () -> Unit, onOpenLine: () -> Unit, onSettings: () -> Unit) {
     val app = LuneApp.instance
     val scope = rememberCoroutineScope()
     val settings by app.places.settings.collectAsStateWithLifecycle()
@@ -86,59 +117,140 @@ fun StopBoardScreen(stop: StopRef, onBack: () -> Unit, onTrack: () -> Unit, onSe
     var modeFilter by remember { mutableStateOf<Mode?>(null) }
     var refreshTick by remember { mutableStateOf(0) }
     var now by remember { mutableStateOf(parisNow()) }
+    var scene by remember { mutableStateOf<MapScene?>(null) }
+    var fitted by remember { mutableStateOf(false) }
+    var journeys by remember { mutableStateOf<Map<String, VehicleJourney>>(emptyMap()) }
+    // Vehicles seen on the board, so ones that have just left can still be shown driving away.
+    val seen = remember { LinkedHashMap<String, Departure>() }
 
     RepeatWhileVisible(30_000, stop.id, settings.primApiKey, refreshTick) {
-        val r = app.navitia.departures(settings.primApiKey, stop.id)
+        val t = parisNow()
+        val r = app.navitia.departures(settings.primApiKey, stop.id, count = 40, from = t.minusMinutes(JUST_LEFT_MIN))
         // Keep showing the last board if a refresh fails.
         if (r is ApiResult.Ok || result !is ApiResult.Ok) result = r
-        now = parisNow()
+        (r as? ApiResult.Ok)?.value?.departures?.forEach { d -> d.vehicleJourneyId?.let { seen[it] = d } }
+        seen.entries.removeAll { it.value.time.isBefore(t.minusMinutes(JUST_LEFT_MIN)) }
+        now = t
     }
-    RepeatWhileVisible(10_000) { now = parisNow() }
+    RepeatWhileVisible(3_000) { now = parisNow() }
 
-    StarfieldBackground {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
-            ScreenHeader(stop.name, subtitle = stop.city ?: "Live departures", onBack = onBack) {
-                IconButton(onClick = { refreshTick++ }) { Icon(Icons.Filled.Refresh, "Refresh", tint = Night.Text) }
-                IconButton(onClick = { scope.launch { app.transit.toggleFavoriteStop(stop) } }) {
-                    Icon(
+    val board = (result as? ApiResult.Ok)?.value
+    val upcoming = board?.departures.orEmpty().filter { !it.time.isBefore(now.minusSeconds(30)) }
+    val incoming = upcoming.filter { it.time.isBefore(now.plusMinutes(40)) }.take(8)
+    val departed = seen.values.filter { it.time.isBefore(now.minusSeconds(30)) }.sortedByDescending { it.time }.take(4)
+    val onMap = incoming + departed
+
+    LaunchedEffect(onMap.mapNotNull { it.vehicleJourneyId }.toSet()) {
+        val ids = onMap.mapNotNull { it.vehicleJourneyId }
+        if (ids.isNotEmpty()) journeys = journeys + app.liveLines.journeys(ids.filter { it !in journeys })
+    }
+    // Each line's route through the stop.
+    LaunchedEffect(scene, onMap.map { NearbyLines.lineKey(it.line) + it.direction }.toSet(), journeys.size) {
+        val s = scene ?: return@LaunchedEffect
+        val routes = onMap.distinctBy { NearbyLines.lineKey(it.line) + "|" + it.direction }.flatMap { d ->
+            val shape = d.routeId?.let { app.liveLines.shape(it) }.orEmpty()
+            val path = shape.ifEmpty { listOfNotNull(d.vehicleJourneyId?.let { journeys[it] }?.stopTimes?.mapNotNull { it.pos }) }
+            path.map { MapLine(it, d.line.tint().argb(), 0.85f) }
+        }
+        s.lines("routes", routes, width = 4f, casing = true)
+    }
+    LaunchedEffect(scene, now, journeys) {
+        val s = scene ?: return@LaunchedEffect
+        val marks = onMap.mapNotNull { d ->
+            val id = d.vehicleJourneyId ?: return@mapNotNull null
+            val j = journeys[id] ?: return@mapNotNull null
+            val p = estimate(j, d, now)
+            if (p.state == VehicleState.FINISHED || p.state == VehicleState.NOT_STARTED) return@mapNotNull null
+            val left = d.time.isBefore(now.minusSeconds(30))
+            p.pos?.let { VehicleMark(id, it, d.line.code, d.line.tint().argb(), d.line.onTint().argb(), if (left) 0.45f else 1f) }
+        }
+        s.vehicles("buses", marks) { id -> onMap.firstOrNull { it.vehicleJourneyId == id }?.let { openLine(app, stop, upcoming, it, onOpenLine) } }
+        if (!fitted && stop.pos != null && journeys.isNotEmpty()) {
+            val near = marks.filter { it.alpha == 1f }.map { it.pos }
+                .sortedBy { distanceMeters(it, stop.pos!!) }.take(3).filter { distanceMeters(it, stop.pos!!) < 4_000 }
+            s.fit(listOf(stop.pos!!) + near, paddingDp = 60, maxZoom = 15.5)
+            fitted = true
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(Live.Base)) {
+        Box(Modifier.fillMaxWidth().weight(0.46f)) {
+            LuneMap(Modifier.fillMaxSize(), center = stop.pos ?: PARIS_CENTER, zoom = 15.0, compassTopDp = 72) { s ->
+                s.lines("routes", emptyList(), width = 4f, casing = true)
+                s.dots("stop", listOfNotNull(stop.pos?.let { MapDot(it, stop.id, stop.name, color = android.graphics.Color.WHITE, stroke = 0xFF1D1E21.toInt()) }), radius = 8f, stroke = 3f, labelMinZoom = 11f)
+                if (app.location.permitted()) s.showMyLocation(center = false)
+                scene = s
+            }
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                RoundIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RoundIcon(Icons.Filled.Refresh, "Refresh", { refreshTick++ })
+                    RoundIcon(
                         if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                         if (favorite) "Remove from favourites" else "Add to favourites",
-                        tint = if (favorite) Tone.Bad else Night.Text,
+                        { scope.launch { app.transit.toggleFavoriteStop(stop) } },
+                        tint = if (favorite) Tone.Bad else Live.Text,
                     )
                 }
             }
+            Row(
+                Modifier.align(Alignment.BottomStart).padding(12.dp).clip(RoundedCornerShape(12.dp)).background(Live.Sheet.copy(alpha = 0.92f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(10.dp).clip(CircleShape).background(Live.Text))
+                Text("  coming in    ", style = LuneType.Small.copy(color = Live.Text, fontSize = 12.sp))
+                Box(Modifier.size(10.dp).clip(CircleShape).background(Live.Text.copy(alpha = 0.4f)))
+                Text("  just left", style = LuneType.Small.copy(color = Live.Text, fontSize = 12.sp))
+            }
+        }
+        Column(Modifier.fillMaxWidth().weight(0.54f).background(Live.Sheet).navigationBarsPadding()) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
+                Text(stop.name, style = LuneType.Title.copy(color = Live.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(stop.city ?: "Live departures", style = LuneType.Small.copy(color = Live.Muted))
+            }
             when (val r = result) {
                 null -> Loading()
-                is ApiResult.Ok -> Board(r.value, now, modeFilter, { modeFilter = it }) { dep ->
-                    dep.toTrackRequest(stop.id, stop.name)?.let {
-                        app.tracking.start(it)
-                        onTrack()
-                    }
-                }
-                ApiResult.NoKey, ApiResult.Unauthorized -> Banner(r.problem()!!, BannerTone.WARNING, "Settings", onAction = onSettings)
-                is ApiResult.Failed -> Banner(r.message, BannerTone.ERROR, "Retry") { refreshTick++ }
+                is ApiResult.Ok -> Board(r.value, upcoming, now, modeFilter, { modeFilter = it }) { dep -> openLine(app, stop, upcoming, dep, onOpenLine) }
+                ApiResult.NoKey, ApiResult.Unauthorized -> Banner(r.problem()!!, BannerTone.WARNING, "Settings", Modifier.padding(12.dp), onAction = onSettings)
+                is ApiResult.Failed -> Banner(r.message, BannerTone.ERROR, "Retry", Modifier.padding(12.dp)) { refreshTick++ }
             }
         }
     }
 }
 
+private const val JUST_LEFT_MIN = 8L
+
+/** Opens [dep]'s line from this stop, with its other directions here to switch to. */
+private fun openLine(app: LuneApp, stop: StopRef, upcoming: List<Departure>, dep: Departure, onOpenLine: () -> Unit) {
+    val lineKey = NearbyLines.lineKey(dep.line)
+    val options = upcoming.filter { NearbyLines.lineKey(it.line) == lineKey }.groupBy { it.direction }
+        .map { (dir, deps) -> NearbyLine(deps.first().line, dir, stop, deps.take(3)) }
+        .ifEmpty { listOf(NearbyLine(dep.line, dep.direction, stop, listOf(dep))) }
+    app.lineView.value = LineView(options, options.indexOfFirst { it.direction == dep.direction }.coerceAtLeast(0))
+    onOpenLine()
+}
+
 @Composable
 private fun Board(
     board: DeparturesBoard,
+    upcoming: List<Departure>,
     now: java.time.LocalDateTime,
     modeFilter: Mode?,
     onFilter: (Mode?) -> Unit,
-    onTrack: (Departure) -> Unit,
+    onOpen: (Departure) -> Unit,
 ) {
-    val upcoming = board.departures.filter { !it.time.isBefore(now.minusMinutes(1)) }
     val modes = upcoming.map { Modes.of(it.line.mode) }.distinct().sorted()
     val shown = groupDepartures(upcoming.filter { modeFilter == null || Modes.of(it.line.mode) == modeFilter })
     val disruptions = board.disruptions.values.filter { it.status != "past" }.sortedByDescending { it.blocking }
 
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
         if (modes.size > 1) {
             item {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip("All", modeFilter == null) { onFilter(null) }
                     modes.forEach { m -> FilterChip(m.title, modeFilter == m) { onFilter(m) } }
                 }
@@ -146,59 +258,18 @@ private fun Board(
         }
         items(disruptions.take(3), key = { "d" + it.id }) { d ->
             var open by remember { mutableStateOf(false) }
-            Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable { open = !open }) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).clickable { open = !open }) {
                 Banner(d.title ?: d.message.lineSequence().first(), if (d.blocking) BannerTone.ERROR else BannerTone.WARNING)
                 if (open) Text(d.message, style = LuneType.Small, modifier = Modifier.padding(10.dp))
             }
         }
         if (shown.isEmpty()) {
-            item { EmptyState("No departures soon", "Nothing leaves this stop in the next while. Pull up the planner for other options.") }
+            item { EmptyState("No departures soon", "Nothing leaves this stop in the next while. Try the planner for other options.", Modifier.padding(16.dp)) }
         }
-        items(shown, key = { it.key }) { g -> GroupRow(g, now, onTrack) }
-        item {
-            Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.LocationOn, null, tint = Night.Muted, modifier = Modifier.padding(end = 6.dp))
-                Text("Tap a time to follow that vehicle live on the map.", style = LuneType.Small)
-            }
-        }
-    }
-}
-
-@Composable
-private fun GroupRow(g: DepartureGroup, now: java.time.LocalDateTime, onTrack: (Departure) -> Unit) {
-    val first = g.first
-    Panel(Modifier.fillMaxWidth(), onClick = { onTrack(first) }) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LineBadge(first.line)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(first.direction, style = LuneType.BodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(hhmm(first.time) + "  ", style = LuneType.Small)
-                        DelayTag(first.delayMinutes, first.realtime)
-                        if (first.disruptionIds.isNotEmpty()) Text("  ·  disrupted", style = LuneType.Small.copy(color = Tone.Amber))
-                    }
-                }
-                Countdown(first.minutesFrom(now), first.realtime)
-            }
-            if (g.departures.size > 1) {
-                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Then", style = LuneType.Small, modifier = Modifier.align(Alignment.CenterVertically))
-                    g.departures.drop(1).take(3).forEach { d ->
-                        val m = d.minutesFrom(now)
-                        Text(
-                            if (m <= 0) "now" else "$m min",
-                            style = LuneType.Small.copy(color = if (d.realtime) Tone.Good else Night.Text, fontWeight = FontWeight.SemiBold),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Night.Lavender.copy(alpha = 0.10f))
-                                .clickable { onTrack(d) }
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                        )
-                    }
-                }
-            }
+        items(shown, key = { it.key }) { g ->
+            val first = g.first
+            val then = g.departures.drop(1).take(2).joinToString("  ·  ") { hhmm(it.time) }
+            LineRow(first.line, first.direction, if (then.isEmpty()) first.line.label else "${first.line.label} · then $then", g.departures, now) { onOpen(first) }
         }
     }
 }

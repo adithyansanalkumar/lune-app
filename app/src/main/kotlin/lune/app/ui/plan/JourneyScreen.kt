@@ -82,7 +82,7 @@ fun JourneyScreen(onBack: () -> Unit, onWake: () -> Unit) {
                 LuneMap(Modifier.fillMaxSize()) { m ->
                     val drawn = j.sections.filter { it.path.size >= 2 }
                     m.lines("walk", drawn.filter { it !is Section.Transit }.map { MapLine(it.path, 0xFFC9B8FF.toInt()) }, width = 3f, dashed = true)
-                    m.lines("ride", drawn.filterIsInstance<Section.Transit>().map { MapLine(it.path, hexColor(it.line.color)) }, width = 5.5f, glow = true)
+                    m.lines("ride", drawn.filterIsInstance<Section.Transit>().map { MapLine(it.path, hexColor(it.line.color)) }, width = 5.5f, casing = true)
                     m.dots(
                         "stops",
                         j.transitSections.flatMap { listOf(it.from, it.to) }.mapIndexedNotNull { i, st -> st.pos?.let { MapDot(it, i.toString(), st.name) } },

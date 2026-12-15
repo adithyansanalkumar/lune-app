@@ -50,10 +50,16 @@ class NavitiaClient(
             "type[]" to "stop_area", "distance" to radiusM.toString(), "count" to "25", "depth" to "1",
         ), NavitiaParser::nearbyStops)
 
-    suspend fun departures(key: String?, stopAreaId: String, count: Int = 40): ApiResult<DeparturesBoard> =
-        get(key, "stop_areas/$stopAreaId/departures", listOf(
-            "count" to count.toString(), "data_freshness" to "realtime", "depth" to "1",
-        ), NavitiaParser::departures)
+    /** Departures from a stop. With [from] in the past, vehicles that have just left are included too. */
+    suspend fun departures(key: String?, stopAreaId: String, count: Int = 40, from: LocalDateTime? = null): ApiResult<DeparturesBoard> =
+        get(key, "stop_areas/$stopAreaId/departures", buildList {
+            add("count" to count.toString()); add("data_freshness" to "realtime"); add("depth" to "1")
+            if (from != null) add("from_datetime" to NavitiaParser.formatDateTime(from))
+        }, NavitiaParser::departures)
+
+    /** The street-level shape of a route, for drawing the line on a map. */
+    suspend fun routeShape(key: String?, routeId: String): ApiResult<List<List<LatLon>>> =
+        get(key, "routes/$routeId", listOf("disable_geojson" to "false", "depth" to "0"), NavitiaParser::routeShape)
 
     suspend fun vehicleJourney(key: String?, id: String): ApiResult<VehicleJourney> =
         get(key, "vehicle_journeys/$id", listOf("depth" to "2")) { body ->

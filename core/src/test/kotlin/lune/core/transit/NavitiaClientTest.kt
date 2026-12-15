@@ -74,4 +74,30 @@ class NavitiaClientTest {
         server.enqueue(MockResponse().setBody("{\"vehicle_journeys\": []}"))
         assertIs<ApiResult.Failed>(client.vehicleJourney("k", "vj"))
     }
+
+    @Test
+    fun departuresFromThePastAskForThatTime() = runTest {
+        server.enqueue(MockResponse().setBody(res("navitia-departures.json")))
+        client.departures("k", "stop_area:IDFM:1", from = LocalDateTime.of(2026, 12, 15, 22, 35))
+        assertEquals("20261215T223500", server.takeRequest().requestUrl!!.queryParameter("from_datetime"))
+    }
+
+    @Test
+    fun routeShapeRequestsTheGeometry() = runTest {
+        server.enqueue(MockResponse().setBody(res("navitia-route.json")))
+        val r = client.routeShape("k", "route:IDFM:613-A")
+        val shape = assertIs<ApiResult.Ok<List<List<LatLon>>>>(r).value
+        assertEquals(listOf(3, 2), shape.map { it.size })
+        assertEquals(LatLon(48.9031, 2.5341), shape[0][0])
+        val req = server.takeRequest()
+        assertTrue(req.path!!.contains("/routes/route:IDFM:613-A"))
+        assertEquals("false", req.requestUrl!!.queryParameter("disable_geojson"))
+    }
+
+    @Test
+    fun departuresCarryTheirRoute() = runTest {
+        server.enqueue(MockResponse().setBody(res("navitia-departures.json")))
+        val deps = assertIs<ApiResult.Ok<DeparturesBoard>>(client.departures("k", "stop_area:IDFM:1")).value.departures
+        assertTrue(deps.any { it.routeId == "route:IDFM:B1" })
+    }
 }
