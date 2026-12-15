@@ -1,0 +1,118 @@
+{
+ "version": 1,
+ "generated": "2026-11-25",
+ "stations": [
+  {
+   "id": "S1",
+   "name": "Station 1",
+   "pos": {
+    "lat": 48.85,
+    "lon": 2.313658
+   },
+   "underground": false
+  },
+  {
+   "id": "S2",
+   "name": "Station 2",
+   "pos": {
+    "lat": 48.85,
+    "lon": 2.327316
+   },
+   "underground": false
+  },
+  {
+   "id": "S3",
+   "name": "Châtelet-Les Halles",
+   "pos": {
+    "lat": 48.85,
+    "lon": 2.340974
+   },
+   "underground": true
+  },
+  {
+   "id": "S4",
+   "name": "Station 4",
+   "pos": {
+    "lat": 48.85,
+    "lon": 2.354632
+   },
+   "underground": true
+  },
+  {
+   "id": "S5",
+   "name": "Station 5",
+   "pos": {
+    "lat": 48.85,
+    "lon": 2.36829
+   },
+   "underground": true
+  },
+  {
+   "id": "N1",
+   "name": "North One",
+   "pos": {
+    "lat": 48.841,
+    "lon": 2.340974
+   },
+   "underground": false
+  },
+  {
+   "id": "N2",
+   "name": "North Two",
+   "pos": {
+    "lat": 48.859,
+    "lon": 2.340974
+   },
+   "underground": false
+  }
+ ],
+ "branches": [
+  {
+   "id": "A-E1",
+   "line": "A",
+   "stationIds": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "runSeconds": [
+    120,
+    120,
+    120,
+    120
+   ]
+  },
+  {
+   "id": "A-W1",
+   "line": "A",
+   "stationIds": [
+    "S5",
+    "S4",
+    "S3",
+    "S2",
+    "S1"
+   ],
+   "runSeconds": [
+    120,
+    120,
+    120,
+    120
+   ]
+  },
+  {
+   "id": "D-N1",
+   "line": "D",
+   "stationIds": [
+    "N1",
+    "S3",
+    "N2"
+   ],
+   "runSeconds": [
+    150,
+    150
+   ]
+  }
+ ]
+}

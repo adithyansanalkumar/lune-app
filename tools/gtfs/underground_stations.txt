@@ -1,0 +1,24 @@
+# Underground RER stations (stop-area names, one per line). Accents and case are ignored.
+# Used to warn when a destination can only be reached through tunnels (no GPS before arrival).
+Châtelet-Les Halles
+Gare de Lyon
+Auber
+Charles de Gaulle-Étoile
+Nation
+La Défense
+Saint-Michel Notre-Dame
+Luxembourg
+Port-Royal
+Denfert-Rochereau
+Cité Universitaire
+Gare du Nord
+Magenta
+Haussmann Saint-Lazare
+Invalides
+Musée d'Orsay
+Bibliothèque François Mitterrand
+Pont de l'Alma
+Avenue Foch
+Neuilly-Porte Maillot
+Gare d'Austerlitz
+Javel

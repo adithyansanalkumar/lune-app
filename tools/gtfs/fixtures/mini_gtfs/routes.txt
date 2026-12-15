@@ -1,0 +1,3 @@
+route_id,agency_id,route_short_name,route_long_name,route_type
+IDFM:C01742,RATP,A,RER A,2
+IDFM:BUS9,RATP,91,Bus 91,3

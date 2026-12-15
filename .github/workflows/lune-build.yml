@@ -1,0 +1,188 @@
+name: Lune - build and tests
+
+on:
+  push:
+    paths:
+      - "app/**"
+      - "core/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
+      - "tools/gtfs/**"
+      - ".github/workflows/lune-*.yml"
+  pull_request:
+    paths:
+      - "app/**"
+      - "core/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
+      - "tools/gtfs/**"
+      - ".github/workflows/lune-*.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Becomes the app's versionCode, so each build is newer than the one before.
+  LUNE_BUILD_NUMBER: ${{ github.run_number }}
+
+jobs:
+  core-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Core tests
+        run: ./gradlew :core:test
+
+  gtfs-tool-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/gtfs
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install pytest
+      - run: python -m pytest -q
+
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Write google-services.json (optional)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json; fi
+      - name: Build RER station data from IDFM GTFS
+        id: network
+        continue-on-error: true
+        working-directory: .
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/gtfs.zip" "https://eu.ftp.opendatasoft.com/stif/GTFS/IDFM-gtfs.zip"
+          python3 tools/gtfs/build_network.py "$RUNNER_TEMP/gtfs.zip" tools/gtfs/underground_stations.txt "$RUNNER_TEMP/rer_network.json"
+          python3 - "$RUNNER_TEMP/rer_network.json" <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1], encoding="utf-8"))
+          lines = {b["line"] for b in d["branches"]}
+          assert len(d["stations"]) >= 200, f"only {len(d['stations'])} stations"
+          assert lines >= set("ABCDE"), f"lines: {sorted(lines)}"
+          print(len(d["stations"]), "stations,", len(d["branches"]), "branches")
+          PY
+          cp "$RUNNER_TEMP/rer_network.json" app/src/main/assets/rer_network.json
+      - name: Warn if station data is the placeholder
+        if: steps.network.outcome != 'success'
+        working-directory: .
+        run: echo "::warning::Could not build RER station data; this APK ships the small placeholder network."
+      - name: App unit tests and debug APK
+        run: |
+          set -o pipefail
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug 2>&1 | tee build.log
+      - name: Show build errors
+        if: failure()
+        run: |
+          grep -E "^e: |error:|What went wrong|FAILED" -A4 build.log | head -80
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lune-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    needs: [core-tests, app]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Write google-services.json (optional)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json; fi
+      - name: Build RER station data from IDFM GTFS
+        id: network
+        continue-on-error: true
+        working-directory: .
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/gtfs.zip" "https://eu.ftp.opendatasoft.com/stif/GTFS/IDFM-gtfs.zip"
+          python3 tools/gtfs/build_network.py "$RUNNER_TEMP/gtfs.zip" tools/gtfs/underground_stations.txt "$RUNNER_TEMP/rer_network.json"
+          python3 - "$RUNNER_TEMP/rer_network.json" <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1], encoding="utf-8"))
+          lines = {b["line"] for b in d["branches"]}
+          assert len(d["stations"]) >= 200, f"only {len(d['stations'])} stations"
+          assert lines >= set("ABCDE"), f"lines: {sorted(lines)}"
+          print(len(d["stations"]), "stations,", len(d["branches"]), "branches")
+          PY
+          cp "$RUNNER_TEMP/rer_network.json" app/src/main/assets/rer_network.json
+      - name: Warn if station data is the placeholder
+        if: steps.network.outcome != 'success'
+        working-directory: .
+        run: echo "::warning::Could not build RER station data; this APK ships the small placeholder network."
+      - name: Release APK
+        env:
+          LUNE_KEYSTORE_B64: ${{ secrets.LUNE_KEYSTORE_B64 }}
+          LUNE_KEYSTORE_PASSWORD: ${{ secrets.LUNE_KEYSTORE_PASSWORD }}
+          LUNE_KEY_ALIAS: ${{ secrets.LUNE_KEY_ALIAS }}
+          LUNE_KEY_PASSWORD: ${{ secrets.LUNE_KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lune-release
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+      - name: Publish the update for the in-app Update button
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_KEY: ${{ secrets.LUNE_KEYSTORE_B64 != '' }}
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "::warning::No LUNE_KEYSTORE_* secrets, so this build isn't published as an update: phones couldn't install it over the previous one. See README section 3."
+            exit 0
+          fi
+          if gh release view "build-${LUNE_BUILD_NUMBER}" >/dev/null 2>&1; then
+            echo "Release build-${LUNE_BUILD_NUMBER} already exists (re-run)."
+            exit 0
+          fi
+          apk="lune-0.1.${LUNE_BUILD_NUMBER}.apk"
+          cp app/build/outputs/apk/release/*.apk "$apk"
+          gh release create "build-${LUNE_BUILD_NUMBER}" "$apk" \
+            --target "$GITHUB_SHA" \
+            --title "Lune 0.1.${LUNE_BUILD_NUMBER}" \
+            --notes "Built from ${GITHUB_SHA::7}: $(git log -1 --format=%s "$GITHUB_SHA")"

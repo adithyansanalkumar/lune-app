@@ -1,0 +1,5 @@
+route_id,service_id,trip_id,direction_id
+IDFM:C01742,S,T_ALL1,0
+IDFM:C01742,S,T_ALL2,0
+IDFM:C01742,S,T_EXP,0
+IDFM:BUS9,S,B1,0

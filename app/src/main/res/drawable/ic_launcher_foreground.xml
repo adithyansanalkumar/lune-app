@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lavender crescent moon with two small stars -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFB8A3F5"
+        android:pathData="M62,30 A24,24 0 1,0 62,78 A28,28 0 0,1 62,30 Z" />
+    <path
+        android:fillColor="#FFECE6FF"
+        android:pathData="M72,38 l1.5,3.5 l3.5,1.5 l-3.5,1.5 l-1.5,3.5 l-1.5,-3.5 l-3.5,-1.5 l3.5,-1.5 Z" />
+    <path
+        android:fillColor="#FFC9B8FF"
+        android:pathData="M78,58 l1,2.2 l2.2,1 l-2.2,1 l-1,2.2 l-1,-2.2 l-2.2,-1 l2.2,-1 Z" />
+</vector>
