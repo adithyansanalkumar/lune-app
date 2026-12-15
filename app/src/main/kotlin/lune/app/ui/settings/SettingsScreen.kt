@@ -50,9 +50,10 @@ fun SettingsScreen(onBack: () -> Unit) {
         ) {
             Text("Settings", style = LuneType.Headline, modifier = Modifier.padding(top = 24.dp))
 
-            Text("LIVE RER DELAYS", style = LuneType.Label)
+            Text("LIVE DATA KEY", style = LuneType.Label)
             Text(
-                "With your own free Île-de-France Mobilités key, Lune adjusts the wake-up when your train runs late.",
+                "With your own free Île-de-France Mobilités key, Lune shows live departures, follows your bus or train " +
+                    "on the map, plans journeys, shows traffic alerts, and adjusts the wake-up when your train runs late.",
                 style = LuneType.Small,
             )
             OutlinedTextField(
@@ -71,10 +72,15 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
             Text(
                 "How to get a key: create a free account on the PRIM website, then copy the API key from " +
-                    "\"Mon jeton d'authentification\". The key stays on this phone and is never backed up.",
+                    "\"Mon jeton d'authentification\". In the API catalogue, subscribe to \"Prochains passages\" " +
+                    "(live RER delays) and to the Navitia \"Calculateur\" API (departures, live map, planner and traffic). " +
+                    "The key stays on this phone and is never backed up.",
                 style = LuneType.Small,
             )
             SelectionContainer { Text("prim.iledefrance-mobilites.fr", style = LuneType.BodyStrong.copy(color = Night.Lavender)) }
+
+            Text("YOUR DATA", style = LuneType.Label, modifier = Modifier.padding(top = 12.dp))
+            DataSection()
 
             Text("BACKUP", style = LuneType.Label, modifier = Modifier.padding(top = 12.dp))
             BackupSection()
@@ -140,4 +146,25 @@ private fun BackupSection() {
         TextButton(onClick = { scope.launch { backup.signOut() } }) { Text("Sign out", style = LuneType.Small) }
     }
     message?.let { Text(it, style = LuneType.Small.copy(color = Night.Warning)) }
+}
+
+@Composable
+private fun DataSection() {
+    val app = LuneApp.instance
+    val scope = rememberCoroutineScope()
+    val prefs by app.transit.prefs.collectAsStateWithLifecycle()
+    val history by app.history.history.collectAsStateWithLifecycle()
+    var done by remember { mutableStateOf<String?>(null) }
+    Text(
+        "${prefs.favoriteStops.size} favourite stops · ${prefs.favoriteLines.size} favourite lines · " +
+            "${prefs.recentPlaces.size} recent searches · ${history.trips.size} trips in history. All kept on this phone only.",
+        style = LuneType.Small,
+    )
+    OrbCard(Modifier.fillMaxWidth(), onClick = { scope.launch { app.transit.clearRecents(); done = "Recent searches cleared." } }) {
+        Text("Clear recent searches", style = LuneType.BodyStrong.copy(color = Night.Lilac), modifier = Modifier.align(Alignment.Center))
+    }
+    OrbCard(Modifier.fillMaxWidth(), onClick = { scope.launch { app.history.clear(); done = "Trip history cleared." } }) {
+        Text("Clear trip history", style = LuneType.BodyStrong.copy(color = Night.Lilac), modifier = Modifier.align(Alignment.Center))
+    }
+    done?.let { Text(it, style = LuneType.Small) }
 }

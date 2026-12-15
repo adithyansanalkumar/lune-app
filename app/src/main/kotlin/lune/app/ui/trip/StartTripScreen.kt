@@ -37,13 +37,18 @@ import lune.app.ui.theme.OrbCard
 import lune.app.ui.theme.StarfieldBackground
 import lune.core.trip.TripEngine
 
+/** Route id for a one-off place built from live data (see LuneApp.pendingPlace). */
+const val LIVE_PLACE_ID = "live"
+
 const val LOCATION_NEEDED = "Lune needs your precise location to know when to wake you. Allow location, with \"Precise\" switched on."
 
 @Composable
 fun StartTripScreen(placeId: String, onStarted: () -> Unit, onBack: () -> Unit) {
     val app = LuneApp.instance
     val context = LocalContext.current
-    val place = remember(placeId) { app.places.places.value.firstOrNull { it.id == placeId } }
+    val place = remember(placeId) {
+        if (placeId == LIVE_PLACE_ID) app.pendingPlace.value else app.places.places.value.firstOrNull { it.id == placeId }
+    }
     if (place == null) {
         LaunchedEffect(Unit) { onBack() }
         return
@@ -83,6 +88,15 @@ fun StartTripScreen(placeId: String, onStarted: () -> Unit, onBack: () -> Unit) 
         ) {
             Text("TRIP TO", style = LuneType.Label, modifier = Modifier.padding(top = 24.dp))
             Text(place.name, style = LuneType.Headline)
+            if (lune.app.transit.WakePlaces.isTransient(place)) {
+                Text(
+                    when (place) {
+                        is lune.core.place.StationPlace -> "One-off wake-up at this RER station, ${place.wakeMinutes} min before arrival. Works in tunnels."
+                        is lune.core.place.PinPlace -> "One-off wake-up by GPS, about ${"%.1f".format(place.wakeDistanceM / 1000.0)} km before this stop. Set a backup timer if the route runs underground."
+                    },
+                    style = LuneType.Small,
+                )
+            }
 
             OutlinedTextField(
                 value = backupText,

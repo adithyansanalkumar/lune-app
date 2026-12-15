@@ -1,0 +1,8 @@
+{
+  "places": [
+    {"id": "stop_area:IDFM:71264", "name": "Châtelet les Halles (Paris)", "embedded_type": "stop_area", "stop_area": {"id": "stop_area:IDFM:71264", "name": "Châtelet les Halles", "coord": {"lon": "2.347", "lat": "48.862"}}},
+    {"id": "2.35;48.85", "name": "10 Rue de Rivoli (Paris)", "embedded_type": "address", "address": {"label": "10 Rue de Rivoli (Paris)", "coord": {"lon": "2.35", "lat": "48.85"}}},
+    {"id": "admin:fr:75056", "name": "Paris", "embedded_type": "administrative_region", "administrative_region": {"coord": {"lon": "2.3", "lat": "48.8"}}},
+    {"name": "no id"}
+  ]
+}

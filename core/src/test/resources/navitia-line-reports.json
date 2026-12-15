@@ -1,0 +1,13 @@
+{
+  "line_reports": [
+    {"line": {"id": "line:IDFM:C01743", "name": "B", "code": "B", "color": "5291CE", "text_color": "FFFFFF", "commercial_mode": {"id": "commercial_mode:RER", "name": "RER"},
+              "links": [{"type": "disruption", "id": "d-a"}, {"type": "disruption", "id": "d-past"}]},
+     "pt_objects": [{"id": "x", "links": [{"type": "disruption", "id": "d-b"}]}]},
+    {"line": {"id": "line:IDFM:C01384", "code": "14", "commercial_mode": {"name": "Métro"}, "links": [{"type": "disruption", "id": "d-past"}]}}
+  ],
+  "disruptions": [
+    {"id": "d-a", "status": "active", "severity": {"name": "travaux", "effect": "OTHER_EFFECT"}, "messages": [{"text": "Travaux ce week-end", "channel": {"types": ["web"]}}]},
+    {"id": "d-b", "status": "active", "severity": {"name": "bloquante", "effect": "NO_SERVICE"}, "messages": [{"text": "Trafic interrompu", "channel": {"types": ["web"]}}]},
+    {"id": "d-past", "status": "past", "messages": [{"text": "Old", "channel": {"types": ["web"]}}]}
+  ]
+}

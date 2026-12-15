@@ -103,7 +103,7 @@ fun TripScreen(onClosed: () -> Unit) {
             Text("Sleep well", style = LuneType.Title.copy(color = Night.Muted))
 
             OrbCard(Modifier.fillMaxWidth(), onClick = {
-                app.trip.cancel()
+                app.cancelTrip()
                 onClosed()
             }) {
                 Text("Cancel trip", style = LuneType.BodyStrong.copy(color = Night.Lilac), modifier = Modifier.align(Alignment.Center))

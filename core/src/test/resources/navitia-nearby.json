@@ -1,0 +1,7 @@
+{
+  "places_nearby": [
+    {"id": "stop_area:IDFM:2", "name": "Far", "embedded_type": "stop_area", "distance": "450", "stop_area": {"id": "stop_area:IDFM:2", "name": "Far stop", "coord": {"lon": "2.35", "lat": "48.86"}, "administrative_regions": [{"name": "Paris"}]}},
+    {"id": "stop_area:IDFM:1", "name": "Near", "embedded_type": "stop_area", "distance": "80", "stop_area": {"id": "stop_area:IDFM:1", "name": "Near stop", "coord": {"lon": "2.351", "lat": "48.861"}}},
+    {"id": "poi:1", "embedded_type": "poi", "distance": "10", "poi": {}}
+  ]
+}

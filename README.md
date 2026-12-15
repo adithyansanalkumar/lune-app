@@ -9,7 +9,18 @@ Lune is an Android app that lets you sleep on the RER. Pick a saved place (Home,
 - **Missed stop:** if you pass your station, the alarm keeps going and tells you to get off at the next stop.
 - **Optional:** live RER delays (with your own free key) and Google backup of your places.
 
-Nothing runs between trips, so Lune uses no battery when you're not travelling.
+Lune is also a full day-to-day transit companion for all of Île-de-France (bus, métro, tram, RER, Transilien), using live data from Île-de-France Mobilités with your own free key:
+
+- **Live map:** the RER network, where you are, the stops around any spot on the map, and the bus or train you're following moving along its route.
+- **Follow a vehicle live:** tap any departure to see where that bus or train is now, its next stops with predicted times and delay, and tap 🔔 next to a stop so Lune wakes you before it. Share your arrival time in one tap.
+- **Stops:** search any stop or see the ones around you, with live departure boards grouped by line and direction, delays and disruption notices. Favourite the ones you use.
+- **Plan a trip:** door-to-door routes from your location, an address, a stop or one of your places; leave now, depart at or arrive by. Open a route to see it on the map and set "Wake me before my stop" for the last ride.
+- **Traffic:** current disruptions and works by line, filterable by mode, with your favourite lines first. Alerts on your lines also show on the home screen.
+- **Your trips:** history of every wake-up trip with weekly stats (trips, time on board, streak).
+
+Vehicle positions are estimated from live arrival times (Île-de-France Mobilités publishes predicted times, not GPS positions), so the map says so.
+
+Nothing runs between trips, so Lune uses no battery when you're not travelling. Live screens refresh only while they're on screen.
 
 Design: [`docs/lune-rer-wake-alarm-design.md`](docs/lune-rer-wake-alarm-design.md)
 
@@ -74,11 +85,14 @@ Then run **Actions → "Lune - build and tests" → Run workflow**. The **lune-r
 
 Your places and settings are backed up a few seconds after each change. The PRIM key is never backed up. To restore on a new phone, sign in, then tap **Restore from backup** twice.
 
-## 5. Live RER delays (optional)
+## 5. Live data: departures, live map, planner, traffic and RER delays (optional)
 
 1. Create a free account at **prim.iledefrance-mobilites.fr**.
 2. Copy your API key from **"Mon jeton d'authentification"**.
-3. In Lune, go to **Settings → PRIM API key**, paste the key and tap **Save key**.
+3. In the PRIM API catalogue, subscribe (free) to **"Prochains passages"** (live RER delays) and to the **Navitia "Calculateur"** API (live departures, vehicle tracking, journey planner and traffic).
+4. In Lune, go to **Settings → PRIM API key**, paste the key and tap **Save key**.
+
+Without a key, wake-up trips, the RER map and your history still work; the live screens show how to add one.
 
 During the last part of a trip, Lune checks delays every minute while you have mobile data. Delays can only make Lune wait longer while it's estimating from the timetable. A GPS position close to your stop always wakes you.
 
@@ -122,6 +136,7 @@ Before trusting Lune on a real commute, try these:
 
 ## For developers
 
+- `core/transit/`: the Navitia client and parsers, live vehicle position estimates, favourites; `core/history/`: trip history and stats.
 - `core/`: all the trip logic in plain Kotlin, with unit tests. Run them with `./gradlew :core:test` (no Android SDK needed).
 - `app/`: the Android app (Jetpack Compose). It builds only where an Android SDK is installed (`ANDROID_HOME`): `./gradlew :app:assembleDebug`.
 - `tools/gtfs/`: the GTFS → `rer_network.json` builder. Run its tests with `python -m pytest -q`.

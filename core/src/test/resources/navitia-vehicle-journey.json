@@ -1,0 +1,13 @@
+{
+  "vehicle_journeys": [
+    {
+      "id": "vj-1", "name": "PARI", "headsign": "Massy-Palaiseau",
+      "stop_times": [
+        {"arrival_time": "232800", "departure_time": "233000", "stop_point": {"id": "sp-a", "name": "Gare du Nord", "coord": {"lon": "2.3550", "lat": "48.8800"}}, "skipped_stop": false},
+        {"arrival_time": "235500", "departure_time": "235900", "stop_point": {"id": "sp-b", "name": "Châtelet les Halles", "coord": {"lon": "2.3470", "lat": "48.8620"}}},
+        {"arrival_time": "000500", "departure_time": "000600", "stop_point": {"id": "sp-skip", "name": "Skipped", "coord": {"lon": "2.34", "lat": "48.85"}}, "skipped_stop": true},
+        {"arrival_time": "001000", "departure_time": "001000", "stop_point": {"id": "sp-c", "name": "Luxembourg", "coord": {"lon": "2.3390", "lat": "48.8460"}}}
+      ]
+    }
+  ]
+}

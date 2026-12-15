@@ -13,16 +13,27 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import lune.app.backup.BackupManager
+import lune.app.data.CurrentLocation
 import lune.app.data.NetworkRepository
+import lune.app.transit.TrackingManager
+import lune.app.transit.WakePlaces
 import lune.app.trip.AndroidAlarmScheduler
 import lune.app.trip.Notifications
 import lune.app.trip.TripService
 import lune.app.update.Updater
 import lune.core.place.Place
 import lune.core.place.PlaceJson
+import lune.core.history.TripHistoryStore
+import lune.core.history.TripOutcome
+import lune.core.history.TripRecord
 import lune.core.store.PlacesStore
+import lune.core.transit.Journey
+import lune.core.transit.NavitiaClient
+import lune.core.transit.TransitStore
+import lune.core.trip.Phase
 import lune.core.trip.TripController
 import java.io.File
+import java.util.UUID
 
 /** What the trip screen shows besides the engine status. */
 data class TripInfo(
@@ -45,6 +56,22 @@ class LuneApp : Application() {
         private set
     lateinit var updater: Updater
         private set
+    lateinit var transit: TransitStore
+        private set
+    lateinit var history: TripHistoryStore
+        private set
+    lateinit var location: CurrentLocation
+        private set
+    lateinit var tracking: TrackingManager
+        private set
+    val navitia = NavitiaClient()
+    val traffic by lazy { lune.app.transit.TrafficCache(this) }
+
+    /** A one-off wake-up place built from live data, waiting on the start-trip screen. */
+    val pendingPlace = MutableStateFlow<Place?>(null)
+    /** The journey opened from the planner's results. */
+    val selectedJourney = MutableStateFlow<Journey?>(null)
+    @Volatile private var cancelRequested = false
 
     val tripInfo = MutableStateFlow<TripInfo?>(null)
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -61,9 +88,15 @@ class LuneApp : Application() {
             stopService = {
                 startService(Intent(this, TripService::class.java).setAction(TripService.ACTION_STOP))
             },
-            rememberPlace = { place -> appScope.launch { places.upsert(place) } },
+            // One-off places from live data aren't saved to the user's list.
+            rememberPlace = { place -> if (!WakePlaces.isTransient(place)) appScope.launch { places.upsert(place) } },
             clock = System::currentTimeMillis,
         )
+        transit = TransitStore(File(filesDir, "transit.json"))
+        history = TripHistoryStore(File(filesDir, "history.json"))
+        location = CurrentLocation(this)
+        tracking = TrackingManager(this)
+        recordHistory()
         backup = BackupManager(places)
         startAutoBackup()
         updater = Updater(this, places, appScope)
@@ -82,6 +115,45 @@ class LuneApp : Application() {
                 .collect { (_, settings) ->
                     if (settings.backupEnabled && trip.state.value == null) sync.pushNow()
                 }
+        }
+    }
+
+    /** Call before cancelling a trip from the UI, so the history shows it as cancelled. */
+    fun cancelTrip() {
+        cancelRequested = true
+        trip.cancel()
+    }
+
+    /** Logs each trip: started when the trip screen info appears, finished when it goes away. */
+    private fun recordHistory() {
+        appScope.launch {
+            // Trips the process didn't live to finish.
+            history.history.value.trips.filter { it.outcome == TripOutcome.RUNNING }.forEach { stale ->
+                history.update(stale.id) { it.copy(outcome = TripOutcome.ENDED) }
+            }
+            var currentId: String? = null
+            var alarmed = false
+            combine(tripInfo, trip.state) { info, status -> info to status }.collect { (info, status) ->
+                if (info != null && currentId == null) {
+                    val id = UUID.randomUUID().toString()
+                    currentId = id
+                    alarmed = false
+                    cancelRequested = false
+                    history.add(TripRecord(id, info.placeName, info.isPin, System.currentTimeMillis()))
+                }
+                if (status != null && (status.phase == Phase.ALARM || status.phase == Phase.PASSED)) alarmed = true
+                val id = currentId
+                if (info == null && id != null) {
+                    currentId = null
+                    val outcome = when {
+                        alarmed -> TripOutcome.WOKEN
+                        cancelRequested -> TripOutcome.CANCELLED
+                        else -> TripOutcome.ENDED
+                    }
+                    val wasAlarmed = alarmed
+                    history.update(id) { it.copy(endMs = System.currentTimeMillis(), outcome = outcome, alarmed = wasAlarmed) }
+                }
+            }
         }
     }
 
