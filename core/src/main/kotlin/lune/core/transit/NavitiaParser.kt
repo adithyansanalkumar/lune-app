@@ -235,6 +235,22 @@ object NavitiaParser {
 
     // ---- disruptions and line reports ----
 
+    /** Lines from a pt_objects search, without duplicates. */
+    fun lines(json: String): List<LineStyle> = root(json)?.arr("pt_objects").orEmpty().mapNotNull { e ->
+        val o = e.o() ?: return@mapNotNull null
+        if (o.str("embedded_type") != "line") return@mapNotNull null
+        o.obj("line")?.let(::navitiaLine)?.takeIf { it.code.isNotBlank() }
+    }.distinctBy { it.lineId ?: "${it.mode}:${it.code}" }
+
+    private fun navitiaLine(line: JsonObject): LineStyle = LineStyle(
+        code = line.str("code") ?: line.str("name") ?: "",
+        mode = line.obj("commercial_mode")?.str("name") ?: line.arr("physical_modes")?.firstOrNull()?.o()?.str("name") ?: "",
+        color = line.str("color")?.trimStart('#')?.takeIf { it.length == 6 },
+        textColor = line.str("text_color")?.trimStart('#')?.takeIf { it.length == 6 },
+        network = line.obj("network")?.str("name"),
+        lineId = line.str("id"),
+    )
+
     fun lineReports(json: String): List<LineReport> {
         val r = root(json) ?: return emptyList()
         val all = disruptions(r)
@@ -248,15 +264,7 @@ object NavitiaParser {
                 .distinct()
             val ds = ids.mapNotNull { all[it] }.filter { it.status != "past" }
             if (ds.isEmpty()) return@mapNotNull null
-            val style = LineStyle(
-                code = line.str("code") ?: line.str("name") ?: "",
-                mode = line.obj("commercial_mode")?.str("name") ?: line.arr("physical_modes")?.firstOrNull()?.o()?.str("name") ?: "",
-                color = line.str("color")?.trimStart('#')?.takeIf { it.length == 6 },
-                textColor = line.str("text_color")?.trimStart('#')?.takeIf { it.length == 6 },
-                network = line.obj("network")?.str("name"),
-                lineId = line.str("id"),
-            )
-            LineReport(style, ds.sortedByDescending { it.blocking })
+            LineReport(navitiaLine(line), ds.sortedByDescending { it.blocking })
         }
     }
 

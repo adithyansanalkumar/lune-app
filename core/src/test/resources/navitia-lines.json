@@ -1,0 +1,11 @@
+{"pt_objects":[
+ {"id":"line:IDFM:C01743","name":"RER B","embedded_type":"line","quality":90,
+  "line":{"id":"line:IDFM:C01743","name":"B","code":"B","color":"5291CE","text_color":"FFFFFF",
+   "commercial_mode":{"id":"commercial_mode:RapidTransit","name":"RER"},"network":{"id":"network:IDFM:Operator_100","name":"RER"}}},
+ {"id":"line:IDFM:C01743","name":"RER B duplicate","embedded_type":"line","line":{"id":"line:IDFM:C01743","code":"B","commercial_mode":{"name":"RER"}}},
+ {"id":"stop_area:x","name":"Gare","embedded_type":"stop_area","stop_area":{"id":"stop_area:x","name":"Gare"}},
+ {"id":"line:IDFM:C00091","name":"Bus 91","embedded_type":"line",
+  "line":{"id":"line:IDFM:C00091","name":"91","code":"91","color":"#D5C900",
+   "physical_modes":[{"id":"physical_mode:Bus","name":"Bus"}],"network":{"name":"RATP"}}},
+ {"id":"line:bad","embedded_type":"line","line":{"id":"line:bad"}}
+]}

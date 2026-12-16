@@ -84,6 +84,10 @@ class NavitiaClient(
         add("depth" to "1")
     }, NavitiaParser::journeys)
 
+    /** Lines whose number or name matches [query], e.g. "91", "B" or "T3a". */
+    suspend fun searchLines(key: String?, query: String): ApiResult<List<LineStyle>> =
+        get(key, "pt_objects", listOf("q" to query, "type[]" to "line", "count" to "25", "depth" to "1"), NavitiaParser::lines)
+
     suspend fun lineReports(key: String?): ApiResult<List<LineReport>> =
         get(key, "line_reports", listOf("count" to "200", "depth" to "1"), NavitiaParser::lineReports)
 
