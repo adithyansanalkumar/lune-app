@@ -1,5 +1,6 @@
 package lune.app
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -12,6 +13,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -69,6 +71,7 @@ import lune.app.ui.theme.LuneType
 import lune.app.ui.theme.Night
 import lune.app.ui.theme.NightSkyTheme
 import lune.app.ui.track.TrackScreen
+import lune.app.ui.traffic.MyLinesScreen
 import lune.app.ui.traffic.TrafficScreen
 import lune.app.ui.trip.LIVE_PLACE_ID
 import lune.app.ui.trip.StartTripScreen
@@ -85,7 +88,23 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        takeOpenRequest(intent)
         setContent { NightSkyTheme { LuneNavHost() } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeOpenRequest(intent)
+    }
+
+    private fun takeOpenRequest(intent: Intent?) {
+        intent?.getStringExtra(EXTRA_OPEN)?.let { LuneApp.instance.pendingOpen.value = it }
+        intent?.removeExtra(EXTRA_OPEN)
+    }
+
+    companion object {
+        /** Screen to open on launch, used by notifications: "traffic". */
+        const val EXTRA_OPEN = "lune.open"
     }
 }
 
@@ -132,6 +151,11 @@ fun LuneNavHost() {
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
     val tab = Tab.entries.firstOrNull { it.route == route }
+    val openRequest by app.pendingOpen.collectAsStateWithLifecycle()
+    LaunchedEffect(openRequest) {
+        if (openRequest == "traffic") nav.openTab("traffic")
+        if (openRequest != null) app.pendingOpen.value = null
+    }
 
     val openStop: (StopRef) -> Unit = { nav.navigate(stopRoute(it)) }
     val openSettings: () -> Unit = { nav.navigate("settings") }
@@ -140,7 +164,7 @@ fun LuneNavHost() {
         containerColor = Night.Background,
         bottomBar = { if (tab != null) BottomBar(tab) { nav.openTab(it.route) } },
     ) { padding ->
-        NavHost(nav, startDestination = "home", modifier = Modifier.padding(bottom = padding.calculateBottomPadding()).consumeWindowInsets(padding)) {
+        NavHost(nav, startDestination = "home", modifier = Modifier.padding(bottom = padding.calculateBottomPadding()).consumeWindowInsets(PaddingValues(bottom = padding.calculateBottomPadding()))) {
             composable("home") {
                 HomeScreen(
                     places = places,
@@ -181,7 +205,8 @@ fun LuneNavHost() {
                 )
             }
             composable("stops") { StopsScreen(onOpenStop = openStop, onSettings = openSettings) }
-            composable("traffic") { TrafficScreen(onSettings = openSettings) }
+            composable("traffic") { TrafficScreen(onSettings = openSettings, onEditLines = { nav.navigate("mylines") }, onPlan = { nav.openTab("plan") }) }
+            composable("mylines") { MyLinesScreen(onDone = { nav.popBackStack() }) }
 
             composable(
                 "stop/{id}?name={name}&lat={lat}&lon={lon}&city={city}",

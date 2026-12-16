@@ -13,6 +13,7 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_LOCKED_BOOT_COMPLETED) return
         val scheduler = AndroidAlarmScheduler(context)
         scheduler.rearmAfterBoot()
+        lune.app.transit.LineAlertChecks.schedule(context)
         val place = scheduler.activeTripPlace() ?: return
         Notifications.createChannels(context)
         context.getSystemService(NotificationManager::class.java).notify(

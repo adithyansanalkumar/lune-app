@@ -56,6 +56,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".transit.LineAlertReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".alarm.BootReceiver"
             android:directBootAware="false"
             android:exported="true">

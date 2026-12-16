@@ -16,7 +16,8 @@ Lune is also a full day-to-day transit companion for all of Île-de-France (bus,
 - **Follow a vehicle live:** tap any departure to see where that bus or train is now, its next stops with predicted times and delay, and tap 🔔 next to a stop so Lune wakes you before it. Share your arrival time in one tap.
 - **Stops:** search any stop or see the ones around you, with live departure boards grouped by line and direction, delays and disruption notices. Favourite the ones you use.
 - **Plan a trip:** door-to-door routes from your location, an address, a stop or one of your places; leave now, depart at or arrive by. Open a route to see it on the map and set "Wake me before my stop" for the last ride.
-- **Traffic:** current disruptions and works by line, filterable by mode, with your favourite lines first. Alerts on your lines also show on the home screen.
+- **Traffic, my lines:** pick the lines you take (search, or tick lines near you). Their status sits at the top of Traffic: interrupted, disrupted or works, or running normally, with the full message and dates. "All lines" still lists every disruption, filterable by mode.
+- **Alerts for my lines:** Lune checks your lines at the times you set in Settings (07:00 and 17:00 by default) and notifies each new problem once. Nothing runs between checks.
 - **Your trips:** history of every wake-up trip with weekly stats (trips, time on board, streak).
 
 Vehicle positions are estimated from live arrival times (Île-de-France Mobilités publishes predicted times, not GPS positions), so the map says so.

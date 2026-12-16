@@ -32,6 +32,20 @@ class NavitiaClientTest {
     }
 
     @Test
+    fun searchLinesRequestAndParse() = runTest {
+        server.enqueue(MockResponse().setBody(res("navitia-lines.json")))
+        val lines = assertIs<ApiResult.Ok<List<LineStyle>>>(client.searchLines("k", "b")).value
+        assertEquals(listOf("RER B", "Bus 91"), lines.map { it.label })
+        assertEquals("5291CE", lines[0].color)
+        assertEquals("D5C900", lines[1].color)
+        assertEquals("line:IDFM:C00091", lines[1].lineId)
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("/marketplace/v2/navitia/pt_objects", url.encodedPath)
+        assertEquals("line", url.queryParameter("type[]"))
+        assertEquals("b", url.queryParameter("q"))
+    }
+
+    @Test
     fun departuresRequest() = runTest {
         server.enqueue(MockResponse().setBody(res("navitia-departures.json")))
         val r = client.departures("k", "stop_area:IDFM:71264")

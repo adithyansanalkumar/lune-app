@@ -11,6 +11,12 @@ data class TransitPrefs(
     val favoriteLines: List<LineStyle> = emptyList(),
     /** Most recent first. */
     val recentPlaces: List<PlaceHit> = emptyList(),
+    /** Notify about problems on [favoriteLines] at [alertTimes]. */
+    val lineAlerts: Boolean = true,
+    /** Minutes after midnight, sorted. Default 07:00 and 17:00. */
+    val alertTimes: List<Int> = LineAlerts.DEFAULT_TIMES,
+    /** Disruptions already notified, so each one is sent once. */
+    val notifiedDisruptions: List<String> = emptyList(),
 )
 
 /** Favourite stops and lines, and recent journey searches. Kept on the phone only. */
@@ -29,6 +35,19 @@ class TransitStore(file: File) {
     suspend fun toggleFavoriteLine(line: LineStyle) = store.update { p ->
         if (p.favoriteLines.any { it.sameLine(line) }) p.copy(favoriteLines = p.favoriteLines.filterNot { it.sameLine(line) })
         else p.copy(favoriteLines = p.favoriteLines + line)
+    }
+
+    suspend fun setFavoriteLines(lines: List<LineStyle>) = store.update { p ->
+        p.copy(favoriteLines = lines.fold(emptyList()) { acc, l -> if (acc.any { it.sameLine(l) }) acc else acc + l })
+    }
+
+    suspend fun setLineAlerts(on: Boolean) = store.update { it.copy(lineAlerts = on) }
+
+    suspend fun setAlertTimes(times: List<Int>) = store.update { it.copy(alertTimes = LineAlerts.cleanTimes(times)) }
+
+    /** Remembers what was notified; ids of disruptions that are over are dropped so the list stays short. */
+    suspend fun markNotified(sent: Collection<String>, stillActive: Collection<String>) = store.update { p ->
+        p.copy(notifiedDisruptions = (p.notifiedDisruptions.filter { it in stillActive } + sent).distinct())
     }
 
     suspend fun addRecent(place: PlaceHit) = store.update { p ->

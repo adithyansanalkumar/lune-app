@@ -10,6 +10,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import lune.app.backup.BackupManager
@@ -74,6 +75,8 @@ class LuneApp : Application() {
     /** The line opened from the live map or a stop. */
     val lineView = MutableStateFlow<lune.app.transit.LineView?>(null)
     val liveLines by lazy { lune.app.transit.LiveLines(this) }
+    /** A screen to open, asked for by a notification tap (e.g. "traffic"). */
+    val pendingOpen = MutableStateFlow<String?>(null)
     @Volatile private var cancelRequested = false
 
     val tripInfo = MutableStateFlow<TripInfo?>(null)
@@ -100,6 +103,7 @@ class LuneApp : Application() {
         location = CurrentLocation(this)
         tracking = TrackingManager(this)
         recordHistory()
+        keepLineAlertsScheduled()
         backup = BackupManager(places)
         startAutoBackup()
         updater = Updater(this, places, appScope)
@@ -118,6 +122,16 @@ class LuneApp : Application() {
                 .collect { (_, settings) ->
                     if (settings.backupEnabled && trip.state.value == null) sync.pushNow()
                 }
+        }
+    }
+
+    /** Re-arms the next line check whenever the chosen lines, the alert times or the key change. */
+    private fun keepLineAlertsScheduled() {
+        lune.app.transit.LineAlertChecks.createChannel(this)
+        appScope.launch {
+            combine(transit.prefs, places.settings) { p, s -> listOf(p.lineAlerts, p.alertTimes, p.favoriteLines, s.primApiKey.isNullOrBlank()) }
+                .distinctUntilChanged()
+                .collect { lune.app.transit.LineAlertChecks.schedule(this@LuneApp) }
         }
     }
 

@@ -34,4 +34,22 @@ class TransitStoreTest {
         assertEquals("p5", ids.first())
         assertEquals(1, ids.count { it == "p5" })
     }
+
+    @Test
+    fun linesAndAlertSettingsPersist() = runTest {
+        val store = TransitStore(file)
+        assertEquals(LineAlerts.DEFAULT_TIMES, store.prefs.value.alertTimes)
+        assertTrue(store.prefs.value.lineAlerts)
+        store.setFavoriteLines(listOf(LineStyle("B", "RER", lineId = "line:B"), LineStyle("B", "RER", lineId = "line:B"), LineStyle("613", "Bus")))
+        store.setAlertTimes(listOf(1080, 450, 450))
+        store.setLineAlerts(false)
+        store.markNotified(listOf("d1", "d2"), stillActive = emptyList())
+        store.markNotified(listOf("d3"), stillActive = listOf("d2"))
+
+        val p = TransitStore(file).prefs.value
+        assertEquals(listOf("B", "613"), p.favoriteLines.map { it.code })
+        assertEquals(listOf(450, 1080), p.alertTimes)
+        assertFalse(p.lineAlerts)
+        assertEquals(listOf("d2", "d3"), p.notifiedDisruptions)
+    }
 }
